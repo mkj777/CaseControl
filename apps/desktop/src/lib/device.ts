@@ -99,7 +99,7 @@ export function shownColors(view: DeviceView): readonly string[] | null {
   return view.colors
 }
 
-/** One line about what the device shows, for its tile: the own mode's name while released, the hardware mode's name
+/** One line about what the device shows, for the Lighting overview: the own mode's name while released, the hardware mode's name
  * while driven in one; `null` when the preview says it already (direct colours, unknown lighting). */
 export function lightingLabel(view: DeviceView): string | null {
   if (view.status.state === 'active') {

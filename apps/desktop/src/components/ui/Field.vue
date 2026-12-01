@@ -1,8 +1,12 @@
 <script setup lang="ts">
 // A labelled control (docs/design-system.md, "Field"): label, control, optional hint and inline error. `row` puts
 // the label in a 120 px column, the control in up to 320 px and the `value` slot (a readout) in 48 px; `stacked`
-// puts the label above; `inline` sizes the label to its text and the control to --toolbar-control-width (down to
-// --toolbar-control-min-width when the toolbar row is tight), for a toolbar. The default slot receives `id` (for the control), `describedBy` and `invalid` to wire up.
+// puts the label above; `column`, for a narrow column (the device view's settings, ADR 0001 #45), puts the label
+// above the control and the readout beside it, in 48 px; `inline` sizes the label to its text and the control to --toolbar-control-width (down to
+// --toolbar-control-min-width when the toolbar row is tight), for a toolbar. The default slot receives `id` (for the control),
+// `labelId` (for a control a `<label for>` cannot name, such as the Slider's thumb), `describedBy` and `invalid` to wire up.
+// Slot `label` replaces what a non-group label shows (a toolbar icon); it must still contain the label's text, visually
+// hidden, since that names the control.
 // `group` is for a set of controls (colour chips): the label then names a role="group" instead of one control.
 import { computed, useId } from 'vue'
 
@@ -11,7 +15,7 @@ const props = withDefaults(
     label: string
     hint?: string
     error?: string | null
-    layout?: 'row' | 'stacked' | 'inline'
+    layout?: 'row' | 'stacked' | 'column' | 'inline'
     group?: boolean
   }>(),
   { hint: undefined, error: null, layout: 'row', group: false },
@@ -30,15 +34,15 @@ const describedBy = computed(
 <template>
   <div
     class="field"
-    :class="layout"
+    :class="[layout, { valued: $slots.value }]"
     :role="group ? 'group' : undefined"
     :aria-labelledby="group ? labelId : undefined"
     :aria-describedby="group ? describedBy : undefined"
   >
     <span v-if="group" :id="labelId" class="label">{{ label }}</span>
-    <label v-else :id="labelId" :for="id" class="label">{{ label }}</label>
+    <label v-else :id="labelId" :for="id" class="label"><slot name="label">{{ label }}</slot></label>
     <div class="control">
-      <slot :id="id" :describedBy="describedBy" :invalid="invalid" />
+      <slot :id="id" :labelId="labelId" :describedBy="describedBy" :invalid="invalid" />
     </div>
     <div v-if="$slots.value" class="value"><slot name="value" /></div>
     <p v-if="hint" :id="hintId" class="hint">{{ hint }}</p>
@@ -61,6 +65,24 @@ const describedBy = computed(
 .stacked {
   grid-template-columns: minmax(0, 1fr);
   max-width: var(--row-max-width);
+}
+
+.column {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.column.valued {
+  grid-template-columns: minmax(0, 1fr) 48px;
+}
+
+.column .label,
+.column .hint,
+.column .error {
+  grid-column: 1 / -1;
+}
+
+.column .value {
+  text-align: right;
 }
 
 .inline {

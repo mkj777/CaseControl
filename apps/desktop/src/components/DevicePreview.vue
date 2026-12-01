@@ -5,13 +5,14 @@
 // (ADR 0001 #22) and where a right-click on a zone opens its menu (ADR 0001 #26). Without colours (`null`: a device
 // showing its own lighting that cannot be read back) the LEDs are drawn empty, never in made-up colours. LEDs of
 // brightness-only zones (a fixed white, e.g. the RTX 5080 FE) are drawn white at the colour's intensity (its highest
-// channel) times `intensity`.
+// channel) times `intensity`. On the stage every zone is centred, its name above it (ADR 0001 #45).
 import { computed, onBeforeUnmount, ref } from 'vue'
 import type { DeviceDescription, Zone } from '../ipc'
 import { BLACK, parseHex, toHex } from '../lib/color'
 import { matrixCells } from '../lib/device'
 import { beginSweep, selectZone, sweepOver, zoneIndices, EMPTY, type Selection, type SweepMode } from '../lib/selection'
-import { Button, StatusBadge } from './ui'
+import StatusIcon from './StatusIcon.vue'
+import { Button } from './ui'
 
 const props = withDefaults(
   defineProps<{
@@ -21,8 +22,8 @@ const props = withDefaults(
     selection?: Selection
     /** LEDs can be selected (device view in static colour mode). */
     interactive?: boolean
-    /** `stage`: large with zone names (device view); `tile`: small and passive (overview tile). */
-    variant?: 'stage' | 'tile'
+    /** `stage`: large with zone names (device view); `overview`: smaller and passive (Lighting overview). */
+    variant?: 'stage' | 'overview'
     /** Indices of hidden zones. */
     hiddenZones?: ReadonlySet<number>
     /** Draw hidden zones (greyed, labelled, not selectable) instead of leaving them out. */
@@ -33,7 +34,7 @@ const props = withDefaults(
   {
     selection: () => EMPTY,
     interactive: false,
-    variant: 'tile',
+    variant: 'overview',
     hiddenZones: () => new Set<number>(),
     showHidden: false,
     intensity: 1,
@@ -165,7 +166,7 @@ onBeforeUnmount(endSweep)
           {{ z.zone.name }}
         </Button>
         <span v-else class="zone-name">{{ z.zone.name }}</span>
-        <StatusBadge v-if="z.hidden" status="hidden">Hidden</StatusBadge>
+        <StatusIcon v-if="z.hidden" status="hidden" />
       </div>
 
       <div
@@ -235,15 +236,15 @@ onBeforeUnmount(endSweep)
   gap: var(--space-6);
 }
 
-/* The compact tile preview keeps 2 px keys: 6 px would turn its small keys into dots. */
-.preview.tile {
-  --gap: 3px;
+/* The overview preview keeps small key corners: 6 px would turn its small keys into dots. */
+.preview.overview {
+  --gap: var(--space-1);
   --key-gap: 2px;
-  --dot-min: 6px;
-  --dot-max: 8px;
-  --key-max: 22px;
-  --key-radius: 2px;
-  gap: var(--space-2);
+  --dot-min: 12px;
+  --dot-max: 20px;
+  --key-max: 28px;
+  --key-radius: 3px;
+  gap: var(--space-3);
 }
 
 .zone {
@@ -268,6 +269,38 @@ onBeforeUnmount(endSweep)
   color: var(--text-muted);
 }
 
+/* The stage centres everything: zone name over its LEDs, each row of dots, the key grid and single swatches. The grid
+   keeps the full width up to its cap (an auto margin alone would shrink it to nothing: its cells have no content). */
+.stage .zone-head,
+.stage .strip,
+.stage .singles {
+  justify-content: center;
+}
+
+.stage .singles {
+  display: flex;
+}
+
+.stage .matrix {
+  width: 100%;
+  margin-inline: auto;
+}
+
+/* A zone without a button keeps the head's height, so switching modes does not move the LEDs. */
+.zone-head {
+  min-height: var(--control-height-sm);
+}
+
+/* On the stage the hidden zone's status icon stays readable; the rest of the zone is greyed. */
+.stage .zone.hidden {
+  opacity: 1;
+}
+
+.stage .zone.hidden .zone-name,
+.stage .zone.hidden > :not(.zone-head) {
+  opacity: 0.45;
+}
+
 .zone-head .zone-name:hover:not(:disabled) {
   color: var(--text);
 }
@@ -276,9 +309,11 @@ onBeforeUnmount(endSweep)
   border: 1px solid var(--led-border);
 }
 
-/* Unknown colours: an empty outline, so the layout shows without pretending a colour. */
+/* Unknown colours: an empty outline, so the layout shows without pretending a colour. Both variants sit on the page
+   background, where --led-border dashes are too faint to show the layout, so the line is lighter. */
 .unknown .led {
   border-style: dashed;
+  border-color: var(--field-border-hover);
   background: none;
 }
 
@@ -323,7 +358,7 @@ onBeforeUnmount(endSweep)
   border-radius: var(--radius-full);
 }
 
-/* Single zones: up to 160 x 80 on the stage, 32 x 16 on a tile. */
+/* Single zones: up to 160 x 80 on the stage; the overview's sizes are below, also 2 : 1. */
 .swatch {
   display: block;
   width: clamp(96px, 24cqi, 160px);
@@ -331,8 +366,15 @@ onBeforeUnmount(endSweep)
   border-radius: var(--radius-md);
 }
 
-.tile .swatch {
-  width: 32px;
-  border-radius: 2px;
+/* A device that is one single zone gets the large swatch; next to other zones a single zone stays small, so it does
+   not outweigh the rest. */
+.overview .swatch {
+  width: calc(var(--device-swatch-width) / 3);
+  border-radius: var(--radius-sm);
+}
+
+.overview .zone:only-child .swatch {
+  width: min(100%, var(--device-swatch-width));
+  border-radius: var(--radius-md);
 }
 </style>

@@ -4,6 +4,8 @@
 // free picker out and in (ADR 0001 #37). Emits every change while dragging (`update:modelValue`); the caller
 // throttles what it sends. `change` comes with the final value of a gesture: when a drag ends, and with every
 // click, key step or hex entry.
+import { Pipette } from '@lucide/vue'
+import { Toggle } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 import { SWATCHES, hexToHsv, hsvToHex, normalizeHex, sameColor, type Hsv } from '../lib/color'
 import { TextField } from './ui'
@@ -110,32 +112,15 @@ function onHex() {
         @click="pick(s.hex)"
       />
       <!-- Folds the free picker out below; it does not sample the screen (ADR 0001 #37). -->
-      <button
-        type="button"
+      <Toggle
+        v-model="open"
         class="swatch custom-toggle"
         aria-label="Custom colour"
         title="Custom colour"
-        :aria-pressed="open"
         :disabled="disabled"
-        @click="open = !open"
       >
-        <!-- Eyedropper, after Lucide "pipette" (ISC). -->
-        <svg
-          viewBox="0 0 24 24"
-          width="16"
-          height="16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="m2 22 1-1h3l9-9" />
-          <path d="M3 21v-3l9-9" />
-          <path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z" />
-        </svg>
-      </button>
+        <Pipette class="pipette" aria-hidden="true" />
+      </Toggle>
     </div>
 
     <div v-if="open" class="custom">
@@ -236,6 +221,11 @@ function onHex() {
   color: var(--text);
   background: var(--surface-pressed);
   border-color: var(--text-muted);
+}
+
+.pipette {
+  width: var(--icon-size);
+  height: var(--icon-size);
 }
 
 .custom {

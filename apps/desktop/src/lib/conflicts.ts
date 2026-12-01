@@ -22,11 +22,29 @@ export const SEVERITY_LABEL: Record<Severity, string> = {
   info: 'Info',
 }
 
-export function groupBySeverity(findings: readonly Finding[]): { severity: Severity; findings: Finding[] }[] {
-  return SEVERITY_ORDER.map((severity) => ({
-    severity,
-    findings: findings.filter((f) => f.severity === severity),
-  })).filter((g) => g.findings.length > 0)
+/** One group of the Conflicts list: a severity, or every finding that is not running. */
+export interface FindingGroup {
+  key: Severity | 'not-running'
+  label: string
+  findings: Finding[]
+}
+
+const bySeverity = (a: Finding, b: Finding) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity)
+
+/**
+ * The Conflicts list (ADR 0001 #43): running findings grouped by severity (High, Medium, Low, Info), then one group
+ * "Not running" at the bottom with every finding that is not running, whatever its severity, in severity order.
+ * Empty groups are left out.
+ */
+export function groupFindings(findings: readonly Finding[]): FindingGroup[] {
+  const running = findings.filter((f) => f.running)
+  const groups: FindingGroup[] = SEVERITY_ORDER.map((severity) => ({
+    key: severity,
+    label: SEVERITY_LABEL[severity],
+    findings: running.filter((f) => f.severity === severity),
+  }))
+  groups.push({ key: 'not-running', label: 'Not running', findings: findings.filter((f) => !f.running).sort(bySeverity) })
+  return groups.filter((g) => g.findings.length > 0)
 }
 
 function stateText(s: ServiceState): string {

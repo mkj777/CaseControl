@@ -2,9 +2,11 @@
 // The shell: sidebar navigation and the page area. The window has no Windows title bar (ADR 0001 #29): the app name
 // sits at the top of the sidebar, the window controls at the top right of the page area, and that top strip drags
 // the window (double-click toggles maximise; both are handled by Tauri's drag-region script). The app icon sits left
-// of the name and the version at the bottom left of the sidebar (ADR 0001 #37). The shell also owns
+// of the name and the version at the bottom left of the sidebar (ADR 0001 #37). Each nav item has an icon in the brand
+// icon's column (ADR 0001 #44). The shell also owns
 // the start dialog for conflicting RGB programs and the hint shown while one of them still starts with Windows
 // (ADR 0001 #31), and the window's one toast (ADR 0001 #36).
+import { Lightbulb, Settings, ShieldAlert } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import StartupConflictsDialog from './components/StartupConflictsDialog.vue'
@@ -19,9 +21,9 @@ import { listenForDeviceEvents, refreshDevices } from './stores/devices'
 import { dismissToast, toastState } from './stores/toast'
 
 const nav = [
-  { to: '/lighting', label: 'Lighting' },
-  { to: '/conflicts', label: 'Conflicts' },
-  { to: '/settings', label: 'Settings' },
+  { to: '/lighting', label: 'Lighting', icon: Lightbulb },
+  { to: '/conflicts', label: 'Conflicts', icon: ShieldAlert },
+  { to: '/settings', label: 'Settings', icon: Settings },
 ]
 
 // The bundle's icon files; the browser picks the one that is sharp at the display scaling (32 px at 100 %, 44 px at
@@ -67,6 +69,7 @@ const hintNames = computed(() => {
           :class="{ active: isActive(item.to) }"
           :aria-current="isActive(item.to) ? 'page' : undefined"
         >
+          <span class="nav-icon"><component :is="item.icon" aria-hidden="true" /></span>
           {{ item.label }}
         </RouterLink>
       </nav>
@@ -148,6 +151,7 @@ const hintNames = computed(() => {
 .nav-link {
   display: flex;
   align-items: center;
+  gap: var(--space-2);
   height: var(--control-height);
   padding: 0 var(--space-3);
   border-radius: var(--radius-md);
@@ -156,6 +160,19 @@ const hintNames = computed(() => {
   transition:
     color var(--transition),
     background-color var(--transition);
+}
+
+/* As wide as the brand icon, with the same gap: icons centre under it and labels line up with the app name. */
+.nav-icon {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  width: var(--brand-icon-size);
+}
+
+.nav-icon > svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
 }
 
 .nav-link:hover,

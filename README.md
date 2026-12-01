@@ -52,4 +52,4 @@ cargo run -p cc-nvapi --example dump_illum
 CaseControl is copyright Maximilian Kielholz and licensed under the GNU General Public License, version 2 or (at your
 option) any later version (`GPL-2.0-or-later`); the full text is in `LICENSE`. The device drivers are modified ports
 of [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) (Adam Honse and contributors, GPL-2.0-or-later); the
-eyedropper icon follows Lucide's "pipette" (ISC). Details are in `NOTICE.md`.
+app's icons come from [Lucide](https://lucide.dev) (ISC, some from Feather under MIT). Details are in `NOTICE.md`.

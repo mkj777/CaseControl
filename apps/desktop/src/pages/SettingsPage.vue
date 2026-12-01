@@ -219,7 +219,7 @@ async function onInstallUpdate() {
 
 <template>
   <section class="page">
-    <PageHeader title="Settings" />
+    <PageHeader title="Settings" title-hidden />
 
     <Notice v-if="settings?.save_error" variant="error">{{ settings.save_error }}</Notice>
     <Notice v-if="error && error !== settings?.save_error" variant="error">{{ error }}</Notice>
@@ -333,7 +333,7 @@ async function onInstallUpdate() {
       </KeyValueList>
       <Notice v-if="updateError" variant="error">{{ updateError }}</Notice>
       <div class="row update-actions">
-        <Tooltip v-if="offReason" v-slot="{ describedBy }" :text="offReason" class="off-tip">
+        <Tooltip v-if="offReason" v-slot="{ describedBy }" :text="offReason">
           <Button disabled :aria-describedby="describedBy">Check for updates</Button>
         </Tooltip>
         <Button v-else :disabled="!canCheck" @click="onCheckUpdates">{{ checkLabel }}</Button>
@@ -382,10 +382,5 @@ async function onInstallUpdate() {
 
 .update-actions {
   gap: var(--space-4);
-}
-
-/* A disabled button gets no pointer events in WebView2; let the pointer reach the Tooltip anchor around it. */
-.off-tip :deep(button:disabled) {
-  pointer-events: none;
 }
 </style>

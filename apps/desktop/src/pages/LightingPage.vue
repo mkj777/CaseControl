@@ -1,17 +1,21 @@
 <script setup lang="ts">
-// Lighting, the devices overview (ADR 0001 #18, renamed from Devices in #37): one large tile per device with a small
-// live preview; a tile opens the device view. Tiles fill the window width (ADR 0001 #28). Right-click a tile to hide
-// or unhide the device; hidden devices are shown greyed only with "Show hidden" on (ADR 0001 #26, #27). No visible
-// title (the sidebar says where you are; the h1 stays for screen readers); the page starts with one toolbar row
-// (ADR 0001 #41): the profile dropdown (#40), one takeover button (Take over all / Release all, #33, #35, #37), Show
-// hidden and Rescan on the left, All brightness and the fallback colour with its help tooltip on the right. Each tile shows the real status and what
-// the device shows: its colours, the name of its own mode while released, empty LEDs when that is unknown.
-// While Rescan runs the page is inactive (controls disabled, tiles dimmed and inert, `aria-busy`). Hiding a driven
+// Lighting, the devices overview (ADR 0001 #18, renamed from Devices in #37): an open, card-free grid (ADR 0001 #44),
+// one large LED preview per device on the page background with the name block under it (DeviceItem); the whole item
+// opens the device view. The grid fills the window width (ADR 0001 #28) in at most three columns. Right-click an item
+// to hide or unhide the device; hidden devices are shown greyed only with "Show hidden" on (ADR 0001 #26, #27). No
+// visible title (the sidebar says where you are; the h1 stays for screen readers); the page starts with one toolbar
+// row (ADR 0001 #41, #44): the profile dropdown (#40), one takeover button with icon and text (Take over all /
+// Release all, #33, #35, #37), Show hidden and Rescan as icon buttons on the left; All brightness (a sun icon as its
+// label) and the fallback colour with its help tooltip on the right. Each item shows the real status as an icon and
+// what the device shows: its colours, the name of its own mode while released, empty LEDs when that is unknown.
+// While Rescan runs the page is inactive (controls disabled, devices dimmed and inert, `aria-busy`). Hiding a driven
 // device and Release all confirm with a toast, since the change is not visible where the user clicked (ADR 0001 #36).
+import { CircleQuestionMark, Eye, EyeOff, Power, PowerOff, RefreshCw, Sun } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import BrightnessSlider from '../components/BrightnessSlider.vue'
 import ColorButton from '../components/ColorButton.vue'
+import DeviceItem from '../components/DeviceItem.vue'
 import DevicePreview from '../components/DevicePreview.vue'
 import ProfileMenu from '../components/ProfileMenu.vue'
 import {
@@ -22,9 +26,6 @@ import {
   ListRow,
   Notice,
   PageHeader,
-  StatusBadge,
-  Switch,
-  Tile,
   Tooltip,
   menuPoint,
   type MenuItem,
@@ -39,7 +40,6 @@ import {
   type DeviceView,
 } from '../ipc'
 import {
-  STATUS_LABEL,
   canTakeOver,
   deviceErrorText,
   familyLabel,
@@ -62,12 +62,12 @@ import { releasedText, showToast } from '../stores/toast'
 
 const deviceLink = (id: string) => ({ name: 'device', params: { id } })
 
-const tiles = computed(() =>
+const items = computed(() =>
   deviceState.devices
     .map((d) => ({ d, id: d.description.info.id, hidden: isDeviceHidden(d.description.info.id) }))
-    .filter((t) => deviceState.showHiddenDevices || !t.hidden),
+    .filter((i) => deviceState.showHiddenDevices || !i.hidden),
 )
-const allHidden = computed(() => deviceState.devices.length > 0 && tiles.value.length === 0)
+const allHidden = computed(() => deviceState.devices.length > 0 && items.value.length === 0)
 const hiddenZonesOf = (d: DeviceView) => zoneIndicesNamed(d.description, hiddenZoneNames(d.description.info.id))
 
 const error = ref<string | null>(null)
@@ -118,12 +118,14 @@ const canTakeOverAll = computed(() =>
 // above), else "Release all". A running action keeps its own label until it ends. Every label is laid out in the
 // same grid cell and only the current one is visible, so the button keeps the width of the longest.
 const TAKEOVER_LABELS = ['Take over all', 'Release all', 'Releasing…'] as const
+type TakeoverLabel = (typeof TAKEOVER_LABELS)[number]
+const takeoverIcon = (label: TakeoverLabel) => (label === 'Take over all' ? Power : PowerOff)
 const takeoverMode = computed<'take' | 'release'>(() => {
   if (takingOver.value) return 'take'
   if (releasing.value) return 'release'
   return canTakeOverAll.value ? 'take' : 'release'
 })
-const takeoverLabel = computed(() =>
+const takeoverLabel = computed<TakeoverLabel>(() =>
   releasing.value ? 'Releasing…' : takeoverMode.value === 'take' ? 'Take over all' : 'Release all',
 )
 const takeoverDisabled = computed(
@@ -134,6 +136,8 @@ const takeoverDisabled = computed(
     releasing.value ||
     (takeoverMode.value === 'release' && noneActive.value),
 )
+
+const rescanLabel = computed(() => (scanning.value ? 'Scanning…' : 'Rescan'))
 
 function onTakeover() {
   if (takeoverMode.value === 'take') void onTakeOverAll()
@@ -166,8 +170,6 @@ async function onTakeOverAll() {
 // coalescing sender (not saved); the final value of a gesture is saved once. It only feeds later takeovers; devices
 // already driven keep their colours. Its errors are its own Notice, so a colour change clears only those.
 
-/** Segoe Fluent Icons "Help" (a question mark). */
-const HELP = ''
 const FALLBACK_HELP =
   'Take over all gives CaseControl control of every device. A device with nothing else selected shows this colour.'
 
@@ -240,24 +242,47 @@ async function onReleaseAll() {
 <template>
   <section class="page wide" :aria-busy="scanning">
     <PageHeader title="Lighting" title-hidden wrap-controls flex-actions>
-      <!-- ADR 0001 #41: the left group (slot `controls`) holds the profile dropdown, the takeover button, Show hidden
-           and Rescan; the right group (slot `actions`, the flexible one) All brightness and the fallback colour with
-           its "?", whose popover and tooltip open towards the left so they stay inside the page. -->
+      <!-- ADR 0001 #41, #44: the left group (slot `controls`) holds the profile dropdown, the takeover button, Show
+           hidden and Rescan; the right group (slot `actions`, the flexible one) All brightness and the fallback colour
+           with its "?", whose popover and tooltip open towards the left so they stay inside the page. Only the
+           takeover button keeps its text. -->
       <template #controls>
         <ProfileMenu :disabled="scanning" @error="(m) => (error = m)" />
         <Button :disabled="takeoverDisabled" @click="onTakeover">
           <span class="flip">
-            <span v-for="l in TAKEOVER_LABELS" :key="l" :class="{ off: l !== takeoverLabel }">{{ l }}</span>
+            <span v-for="l in TAKEOVER_LABELS" :key="l" :class="{ off: l !== takeoverLabel }">
+              <component :is="takeoverIcon(l)" class="flip-icon" aria-hidden="true" />{{ l }}
+            </span>
           </span>
         </Button>
-        <Switch v-model="deviceState.showHiddenDevices" label="Show hidden" compact :disabled="scanning" />
-        <Button :disabled="scanning" @click="rescanDevices">
-          {{ scanning ? 'Scanning…' : 'Rescan' }}
-        </Button>
+        <span class="icon-actions">
+          <Tooltip text="Show hidden">
+            <IconButton
+              class="toolbar-icon"
+              label="Show hidden"
+              :icon="deviceState.showHiddenDevices ? Eye : EyeOff"
+              :pressed="deviceState.showHiddenDevices"
+              :disabled="scanning"
+              no-title
+              @click="deviceState.showHiddenDevices = !deviceState.showHiddenDevices"
+            />
+          </Tooltip>
+          <Tooltip :text="rescanLabel">
+            <IconButton
+              class="toolbar-icon"
+              :label="rescanLabel"
+              :icon="RefreshCw"
+              :disabled="scanning"
+              no-title
+              @click="rescanDevices"
+            />
+          </Tooltip>
+        </span>
       </template>
       <template #actions>
         <BrightnessSlider
           label="All brightness"
+          :icon="Sun"
           :value="deviceState.lighting.master_brightness"
           :send="sendMaster"
           :disabled="engineDown || scanning || releasing"
@@ -272,7 +297,7 @@ async function onReleaseAll() {
           @change="onFallbackColorCommit"
         />
         <Tooltip v-slot="{ describedBy }" :text="FALLBACK_HELP" align="end">
-          <IconButton label="Help" :glyph="HELP" no-title :aria-describedby="describedBy" />
+          <IconButton label="Help" :icon="CircleQuestionMark" no-title :aria-describedby="describedBy" />
         </Tooltip>
       </template>
     </PageHeader>
@@ -285,26 +310,23 @@ async function onReleaseAll() {
     <Notice v-if="error" variant="error">{{ error }}</Notice>
     <Notice v-if="colorError" variant="error">{{ colorError }}</Notice>
 
-    <div v-if="tiles.length > 0" class="grid" :class="{ busy: scanning }" :inert="scanning">
-      <Tile
-        v-for="t in tiles"
-        :key="t.id"
-        :to="deviceLink(t.id)"
-        :hidden="t.hidden"
-        :name="t.d.description.info.name"
-        :meta="t.hidden ? undefined : (lightingLabel(t.d) ?? undefined)"
-        @contextmenu="openMenu($event, t.id, t.hidden)"
+    <div v-if="items.length > 0" class="grid" :class="{ busy: scanning }" :inert="scanning">
+      <DeviceItem
+        v-for="i in items"
+        :key="i.id"
+        :to="deviceLink(i.id)"
+        :name="i.d.description.info.name"
+        :kind="i.d.description.info.kind"
+        :status="i.hidden ? 'hidden' : statusOf(i.d)"
+        :line="i.hidden ? undefined : (lightingLabel(i.d) ?? undefined)"
+        @contextmenu="openMenu($event, i.id, i.hidden)"
       >
-        <template #badge>
-          <StatusBadge v-if="t.hidden" status="hidden">Hidden</StatusBadge>
-          <StatusBadge v-else :status="statusOf(t.d)">{{ STATUS_LABEL[statusOf(t.d)] }}</StatusBadge>
-        </template>
         <DevicePreview
-          :description="t.d.description"
-          :colors="shownColors(t.d)"
-          :hidden-zones="hiddenZonesOf(t.d)"
+          :description="i.d.description"
+          :colors="shownColors(i.d)"
+          :hidden-zones="hiddenZonesOf(i.d)"
         />
-      </Tile>
+      </DeviceItem>
     </div>
 
     <EmptyState v-else-if="allHidden" title="All devices are hidden">
@@ -335,27 +357,53 @@ async function onReleaseAll() {
 </template>
 
 <style scoped>
+/* Open grid (ADR 0001 #44): columns at least --device-column-min wide, at most three. The negative margin takes back
+   the items' own padding, so previews and names line up with the toolbar's edges; only the hover tint reaches out. */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(var(--tile-min), 1fr));
-  gap: var(--space-6);
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(max(var(--device-column-min), calc((100% - 2 * var(--space-4)) / 3)), 1fr)
+  );
+  gap: var(--space-6) var(--space-4);
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) 0;
 }
 
-/* The takeover button's labels share one grid cell; hidden ones keep their width but are not read or seen. */
+/* The takeover button's labels (icon and text) share one grid cell; hidden ones keep their width but are not read or
+   seen. */
 .flip {
   display: inline-grid;
 }
 
 .flip > span {
+  display: flex;
   grid-area: 1 / 1;
-  text-align: center;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
 }
 
 .flip > .off {
   visibility: hidden;
 }
 
-/* Rescan running: the tiles are inert (no clicks, no focus, no context menu) and dimmed like other disabled
+.flip-icon {
+  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.icon-actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+/* Without text, only the colour says that an icon button is disabled. */
+.toolbar-icon:disabled {
+  color: var(--text-disabled);
+}
+
+/* Rescan running: the devices are inert (no clicks, no focus, no context menu) and dimmed like other disabled
    controls (the 50 % of Switch and ColorPicker). */
 .grid.busy {
   opacity: 0.5;

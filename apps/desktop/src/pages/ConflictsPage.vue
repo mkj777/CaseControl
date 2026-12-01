@@ -1,19 +1,20 @@
 <script setup lang="ts">
-// Conflicts: other software that may hold the same devices (ADR 0001 #12, #31, #36). A list grouped by severity,
-// one compact row per finding: name, status, the affected devices, one action (the first of End process / Stop
-// service behind a confirmation, else Turn off / Re-enable autostart), a "More actions" menu with the rest and a
-// chevron that folds out the details below the row: what was found, how it starts with Windows, the
-// permission-prompt note and, for RGB suites, "Don't ask again" for the start dialog. The result of an action shows
-// under the row it was taken on. The row adapts to its width (ListRow `stackActions`). Every action that needs
-// administrator rights runs behind at most one Windows permission prompt; nothing changes without a click.
+// Conflicts: other software that may hold the same devices (ADR 0001 #12, #31, #36, #43). A table with one row per
+// finding and the same columns throughout: status, name, affected devices, secondary actions (Turn off / Re-enable
+// autostart when it is the finding's first action, a "More actions" menu with the other actions, a chevron) and last
+// End process / Stop service as an icon button behind a confirmation. Running findings are grouped by severity,
+// everything that is not running follows in one group. The chevron folds the details out across the row's width: what
+// was found, how it starts with Windows, the permission-prompt note and, for RGB suites, "Don't ask again" for the
+// start dialog. The result of an action shows under the row it was taken on. Every action that needs administrator
+// rights runs behind at most one Windows permission prompt; nothing changes without a click.
+import { CircleStop } from '@lucide/vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import {
   Button,
   ConfirmDialog,
   EmptyState,
-  IconButton,
+  ExpandableTableRow,
   KeyValueList,
-  ListRow,
   Notice,
   PageHeader,
   StatusBadge,
@@ -32,12 +33,11 @@ import {
   type Finding,
 } from '../ipc'
 import {
-  SEVERITY_LABEL,
   actionText,
   autostartText,
   closeTargetLabel,
   evidenceText,
-  groupBySeverity,
+  groupFindings,
 } from '../lib/conflicts'
 import { familyLabel } from '../lib/device'
 import { conflictState, takeScan } from '../stores/conflicts'
@@ -90,23 +90,17 @@ const affectedText = (f: Finding) =>
     ? f.affected_devices.map((d) => d.name).join(', ')
     : 'None of your detected devices'
 
-const statusText = (f: Finding) => (f.running ? 'Running' : f.installed ? 'Installed, not running' : 'Not running')
+const statusText = (f: Finding) => (f.running ? 'Running' : 'Not running')
 
 // ---- expanded rows -------------------------------------------------------------------------------------------------
 
 /** Entry ids whose details are shown; kept across scans so a row stays open after an action. */
 const expanded = reactive(new Set<string>())
 
-function toggle(f: Finding) {
-  if (expanded.has(f.entry_id)) expanded.delete(f.entry_id)
-  else expanded.add(f.entry_id)
+function setExpanded(f: Finding, open: boolean) {
+  if (open) expanded.add(f.entry_id)
+  else expanded.delete(f.entry_id)
 }
-
-const detailsId = (f: Finding) => `finding-${f.entry_id}`
-
-/** Segoe Fluent Icons ChevronDown / ChevronUp. */
-const CHEVRON_DOWN = ''
-const CHEVRON_UP = ''
 
 // ---- actions -----------------------------------------------------------------------------------------------------
 
@@ -163,14 +157,25 @@ async function onDontAsk(f: Finding, value: boolean) {
 /** One action of a finding. */
 interface RowAction {
   label: string
+  /** Set for End process and Stop service: in the last column the action is only an icon, with this name. */
+  iconLabel?: string
   variant: 'danger' | 'secondary' | 'ghost'
   run: () => void
+}
+
+/** The accessible name and tooltip of an icon button. Several processes can share a name; then the id tells them
+ * apart, as in the confirm dialog. */
+function iconLabel(f: Finding, t: CloseTarget): string {
+  const label = closeTargetLabel(t)
+  const shared = f.close_targets.filter((o) => closeTargetLabel(o) === label).length > 1
+  return shared && t.kind === 'process' ? `${label} (process ${t.pid})` : label
 }
 
 /** A finding's actions in order of use: End process / Stop service, Turn off autostart, Re-enable autostart. */
 function actionsOf(f: Finding): RowAction[] {
   const list: RowAction[] = f.close_targets.map((t) => ({
     label: closeTargetLabel(t),
+    iconLabel: iconLabel(f, t),
     variant: 'danger',
     run: () => {
       pending.value = { finding: f, target: t }
@@ -185,16 +190,22 @@ function actionsOf(f: Finding): RowAction[] {
   return list
 }
 
-/** The severity groups; each row's first action is its button, the rest go into its "More actions" menu. */
+/** The groups of the list. A row's first action is its button: `end` (End process / Stop service, last column) or
+ * `autostart` (secondary actions column); the rest go into its "More actions" menu. */
 const groups = computed(() =>
-  groupBySeverity(scan.value?.findings ?? []).map((g) => ({
-    severity: g.severity,
+  groupFindings(scan.value?.findings ?? []).map((g) => ({
+    key: g.key,
+    label: g.label,
     rows: g.findings.map((f) => {
       const [primary, ...more] = actionsOf(f)
-      return { f, primary, more }
+      const end = primary?.iconLabel ? primary : undefined
+      return { f, end, autostart: end ? undefined : primary, more }
     }),
   })),
 )
+
+/** Status, name, affected devices, secondary actions, End process / Stop service. */
+const COLUMNS = 5
 
 const menuItems = (more: RowAction[]): MenuItem[] =>
   more.map((a) => ({ label: a.label, action: a.run, disabled: acting.value }))
@@ -202,7 +213,7 @@ const menuItems = (more: RowAction[]): MenuItem[] =>
 
 <template>
   <section class="page">
-    <PageHeader title="Conflicts" description="Other software that can drive the same devices, so colours flicker or fall back.">
+    <PageHeader title="Conflicts" title-hidden>
       <template #actions>
         <Button :disabled="scanning" @click="runScan">{{ scanning ? 'Scanning…' : 'Scan' }}</Button>
       </template>
@@ -227,87 +238,112 @@ const menuItems = (more: RowAction[]): MenuItem[] =>
         No other software competes for your devices.
       </EmptyState>
 
-      <div v-for="group in groups" :key="group.severity" class="group">
-        <h2>{{ SEVERITY_LABEL[group.severity] }}</h2>
-        <ul>
-          <ListRow
-            v-for="{ f, primary, more } in group.rows"
+      <!-- One table, so the columns line up across all rows and groups. -->
+      <table v-else class="findings">
+        <template v-for="group in groups" :key="group.key">
+          <tbody class="group">
+            <tr>
+              <!-- A plain cell: as a header cell the group name would be read with every cell below it. -->
+              <td :colspan="COLUMNS">
+                <h2>{{ group.label }}</h2>
+              </td>
+            </tr>
+          </tbody>
+          <ExpandableTableRow
+            v-for="{ f, end, autostart, more } in group.rows"
             :key="f.entry_id"
-            :name="f.name"
-            :details-id="detailsId(f)"
-            :stack-actions="primary !== undefined"
+            :columns="COLUMNS"
+            :open="expanded.has(f.entry_id)"
+            @update:open="(open: boolean) => setExpanded(f, open)"
           >
-            <StatusBadge :status="f.running ? 'running' : 'not-running'">{{ statusText(f) }}</StatusBadge>
-            <span class="affected muted small">{{ affectedText(f) }}</span>
-
-            <template #actions>
-              <Button v-if="primary" :variant="primary.variant" size="sm" :disabled="acting" @click="primary.run">
-                {{ primary.label }}
-              </Button>
-              <MenuButton v-if="more.length > 0" label="More actions" :items="menuItems(more)" :disabled="acting" />
-              <IconButton
-                class="toggle"
-                :label="expanded.has(f.entry_id) ? 'Hide details' : 'Show details'"
-                :glyph="expanded.has(f.entry_id) ? CHEVRON_UP : CHEVRON_DOWN"
-                :aria-expanded="expanded.has(f.entry_id)"
-                :aria-controls="detailsId(f)"
-                @click="toggle(f)"
-              />
+            <template #cells>
+              <td class="status">
+                <StatusBadge :status="f.running ? 'running' : 'not-running'">{{ statusText(f) }}</StatusBadge>
+              </td>
+              <th class="name" scope="row">{{ f.name }}</th>
+              <td class="affected muted small">{{ affectedText(f) }}</td>
             </template>
 
-            <template v-if="outcome?.entryId === f.entry_id || expanded.has(f.entry_id)" #details>
-              <Notice v-if="outcome && outcome.entryId === f.entry_id" class="row-notice" :variant="outcomeVariant(outcome.state)">
+            <template #actions>
+              <Button
+                v-if="autostart"
+                :variant="autostart.variant"
+                size="sm"
+                :disabled="acting"
+                @click="autostart.run"
+              >
+                {{ autostart.label }}
+              </Button>
+              <MenuButton v-if="more.length > 0" label="More actions" :items="menuItems(more)" :disabled="acting" />
+            </template>
+
+            <template v-if="end" #end>
+              <Button
+                :variant="end.variant"
+                size="sm"
+                class="icon-action"
+                :aria-label="end.iconLabel"
+                :title="end.iconLabel"
+                :disabled="acting"
+                @click="end.run"
+              >
+                <CircleStop class="action-icon" aria-hidden="true" />
+              </Button>
+            </template>
+
+            <template v-if="outcome?.entryId === f.entry_id" #notice>
+              <Notice class="row-notice" :variant="outcomeVariant(outcome.state)">
                 {{ outcomeTitle(outcome.state) }}
                 <template #details>
                   <p v-for="(line, i) in outcome.lines" :key="i" class="selectable">{{ line }}</p>
                 </template>
               </Notice>
+            </template>
 
-              <template v-if="expanded.has(f.entry_id)">
-                <p v-if="f.note" class="note">{{ f.note }}</p>
+            <template #details>
+              <p v-if="f.note" class="note">{{ f.note }}</p>
 
-                <KeyValueList class="small">
-                  <dt>Vendor</dt>
-                  <dd>{{ f.vendor }}</dd>
-                  <dt>Device families</dt>
-                  <dd>{{ affectsText(f) }}</dd>
-                  <dt>Found</dt>
+              <KeyValueList class="small">
+                <dt>Vendor</dt>
+                <dd>{{ f.vendor }}</dd>
+                <dt>Device families</dt>
+                <dd>{{ affectsText(f) }}</dd>
+                <dt>Found</dt>
+                <dd>
+                  <ul>
+                    <li v-for="(e, i) in f.evidence" :key="i" class="selectable">{{ evidenceText(e) }}</li>
+                  </ul>
+                </dd>
+                <template v-if="f.autostart.length > 0">
+                  <dt>Starts with Windows</dt>
                   <dd>
                     <ul>
-                      <li v-for="(e, i) in f.evidence" :key="i" class="selectable">{{ evidenceText(e) }}</li>
+                      <li v-for="(item, i) in f.autostart" :key="i" class="selectable">
+                        {{ autostartText(item) }}
+                        <span v-if="item.command" class="command">{{ item.command }}</span>
+                      </li>
                     </ul>
                   </dd>
-                  <template v-if="f.autostart.length > 0">
-                    <dt>Starts with Windows</dt>
-                    <dd>
-                      <ul>
-                        <li v-for="(item, i) in f.autostart" :key="i" class="selectable">
-                          {{ autostartText(item) }}
-                          <span v-if="item.command" class="command">{{ item.command }}</span>
-                        </li>
-                      </ul>
-                    </dd>
-                  </template>
-                </KeyValueList>
+                </template>
+              </KeyValueList>
 
-                <p
-                  v-if="(f.autostart_on && needsAdmin(f, false)) || (f.can_reenable && needsAdmin(f, true))"
-                  class="muted small"
-                >
-                  Changing autostart here shows a Windows permission prompt.
-                </p>
+              <p
+                v-if="(f.autostart_on && needsAdmin(f, false)) || (f.can_reenable && needsAdmin(f, true))"
+                class="muted small"
+              >
+                Changing autostart here shows a Windows permission prompt.
+              </p>
 
-                <Switch
-                  v-if="f.class === 'suite'"
-                  :model-value="f.dont_ask"
-                  label="Don't ask again at start"
-                  @update:model-value="(v: boolean) => onDontAsk(f, v)"
-                />
-              </template>
+              <Switch
+                v-if="f.class === 'suite'"
+                :model-value="f.dont_ask"
+                label="Don't ask again at start"
+                @update:model-value="(v: boolean) => onDontAsk(f, v)"
+              />
             </template>
-          </ListRow>
-        </ul>
-      </div>
+          </ExpandableTableRow>
+        </template>
+      </table>
     </template>
     <p v-else-if="scanning" class="muted">Scanning…</p>
 
@@ -339,20 +375,49 @@ const menuItems = (more: RowAction[]): MenuItem[] =>
 </template>
 
 <style scoped>
-/* Severity groups are subsections of one list, so they sit closer than page sections. */
-.group + .group {
-  margin-top: var(--space-10);
+.findings {
+  width: 100%;
+  border-collapse: collapse;
 }
 
-/* The affected devices always take their own line under name and status. */
+/* Group headings span the table. Severity groups are subsections of one list, so they sit closer than page
+   sections. */
+.group td {
+  padding: 0;
+}
+
+.findings > .group:not(:first-child) td {
+  padding-top: var(--space-10);
+}
+
+/* Status is as wide as its badge; name and affected devices share the room the other columns leave, and wrap. */
+.status {
+  width: 1px;
+  white-space: nowrap;
+}
+
+.name {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-tight);
+  text-align: left;
+  overflow-wrap: break-word;
+}
+
 .affected {
-  flex: 1 1 100%;
-  min-width: 0;
+  overflow-wrap: break-word;
 }
 
-/* The chevron keeps the right edge of the row, also when the actions sit on their own line under the name. */
-.toggle {
-  margin-left: auto;
+/* End process and Stop service are square icon buttons in the row, with the danger button's look. */
+.btn.sm.icon-action {
+  width: var(--control-height-sm);
+  padding: 0;
+}
+
+.action-icon {
+  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
 }
 
 /* Inside a row the notice ends with the row, not with the page's notice spacing. */
