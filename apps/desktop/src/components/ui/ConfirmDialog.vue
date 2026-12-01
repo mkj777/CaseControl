@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Confirmation before an action (docs/design-system.md, "Dialog"), built on Dialog. The title is a question, the
+// Confirmation before an action (docs/design-system.md, "Dialog"), built on Dialog (so on Reka UI's AlertDialog). The title is a question, the
 // confirm label repeats the action, the body slot says what happens and what cannot be undone. Cancel has the
 // initial focus. `danger` makes the confirm button the danger variant (never primary for a danger action).
 import Button from './Button.vue'

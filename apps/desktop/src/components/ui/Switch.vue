@@ -1,40 +1,36 @@
 <script setup lang="ts">
-// Toggle switch for settings that apply at once (docs/design-system.md, "Switch"): label and hint on the left,
-// switch on the right; the whole row is the click target and Space toggles. `compact` sits inline (page headers)
-// instead of filling a 640 px settings row.
+// Toggle switch for settings that apply at once (docs/design-system.md, "Switch"), built on Reka UI's Switch: label
+// and hint on the left, switch on the right; the whole row is the switch button (`role="switch"`, `aria-checked`),
+// so the whole row is the click target and Space toggles. `compact` sits inline (page headers) instead of filling a
+// 640 px settings row. Other attributes (`aria-busy`) go to the button.
 import { useId } from 'vue'
+import { SwitchRoot, SwitchThumb } from 'reka-ui'
 
-const props = withDefaults(
+withDefaults(
   defineProps<{ modelValue: boolean; label: string; hint?: string; disabled?: boolean; compact?: boolean }>(),
   { hint: undefined, disabled: false, compact: false },
 )
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
 
 const id = useId()
-
-function toggle() {
-  if (!props.disabled) emit('update:modelValue', !props.modelValue)
-}
 </script>
 
 <template>
-  <button
-    type="button"
-    role="switch"
+  <SwitchRoot
     class="switch"
     :class="{ compact, on: modelValue }"
-    :aria-checked="modelValue"
+    :model-value="modelValue"
+    :disabled="disabled"
     :aria-labelledby="`${id}-label`"
     :aria-describedby="hint ? `${id}-hint` : undefined"
-    :disabled="disabled"
-    @click="toggle"
+    @update:model-value="emit('update:modelValue', $event)"
   >
     <span class="text">
       <span :id="`${id}-label`" class="label">{{ label }}</span>
       <span v-if="hint" :id="`${id}-hint`" class="hint">{{ hint }}</span>
     </span>
-    <span class="track" aria-hidden="true"><span class="thumb" /></span>
-  </button>
+    <span class="track" aria-hidden="true"><SwitchThumb class="thumb" /></span>
+  </SwitchRoot>
 </template>
 
 <style scoped>

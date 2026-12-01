@@ -94,6 +94,19 @@ a {
   flex-wrap: wrap;
 }
 
+/* Read by screen readers, not seen: a hidden page title, the status word behind a status icon. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* ---- Controls ---------------------------------------------------------------------------------------------------- */
 
 /* A plain button is the secondary button; Button adds the other variants and the small size. State rules sit in
@@ -167,14 +180,6 @@ select {
 
 input::placeholder {
   color: var(--text-faint);
-}
-
-input[type='number'] {
-  font-variant-numeric: tabular-nums;
-}
-
-input[type='range'] {
-  accent-color: var(--accent);
 }
 
 /* Kept for "select several items in a list"; settings use Switch. */

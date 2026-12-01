@@ -1,10 +1,14 @@
 <script setup lang="ts">
-// Device view (ADR 0001 #18-#22, #25): a large preview where LEDs are selected, the mode menu, the colour picker
-// (static mode) or the mode's controls (hardware modes), zone sizes and the device actions. The preview scales with
-// the window and the selection controls sit above it (ADR 0001 #28). Right-click a zone to hide or unhide it; hidden
-// zones stay black and are drawn (greyed) only with "Show hidden" on (ADR 0001 #26, #27).
+// Device view (ADR 0001 #18-#22, #25, #45): no cards. The header row holds back link, device kind, name, status, the
+// device facts behind "Device info", and on the right device brightness, Show hidden and "More actions" (Release,
+// Save to device). Below it, a large preview where LEDs are selected, directly on the page background, with the
+// selection controls above it (ADR 0001 #28), centred in the space left of a narrow settings column (also
+// vertically, against the column's height) behind a divider: the mode
+// menu, the colour picker (static mode) or the mode's controls (hardware modes) and zone sizes. When the content is
+// narrower than 700 px the column drops under the preview (centred horizontally there). Right-click a zone to hide or unhide it; hidden zones stay
+// black and are drawn (greyed) only with "Show hidden" on (ADR 0001 #26, #27).
 //
-// The status badge is the engine's real status. While released the preview shows the device's own lighting (its
+// The status icon is the engine's real status. While released the preview shows the device's own lighting (its
 // colours if they can be read, else empty LEDs) and the mode menu names its own mode; every control still works and
 // takes the device over.
 //
@@ -17,26 +21,29 @@
 // Every colour and mode change goes through one ordered sender, so the last user action always wins. While changes
 // are queued or in flight, the page shows its own latest intent instead of the store, so a refresh that raced an
 // edit cannot roll the controls back; the intent is dropped once the sender is idle and a fresh reload has landed.
+import { CircleQuestionMark, Eye, EyeOff, Info, SquareCheckBig, SquareDashed, Sun, Wand } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import BrightnessSlider from '../components/BrightnessSlider.vue'
 import ColorPicker from '../components/ColorPicker.vue'
 import DevicePreview from '../components/DevicePreview.vue'
 import ModeControls from '../components/ModeControls.vue'
+import StatusIcon from '../components/StatusIcon.vue'
 import {
-  Button,
-  Card,
   ConfirmDialog,
   ContextMenu,
   EmptyState,
   Field,
+  IconButton,
+  IconLabel,
   KeyValueList,
+  MenuButton,
   Notice,
   NumberField,
   PageHeader,
+  PopoverButton,
   Select,
   Slider,
-  StatusBadge,
-  Switch,
+  Tooltip,
   menuPoint,
   type MenuItem,
 } from '../components/ui'
@@ -54,7 +61,6 @@ import {
 } from '../ipc'
 import { BLACK, levelOf, whiteLevel } from '../lib/color'
 import {
-  STATUS_LABEL,
   brightnessMode,
   canTakeOver,
   canSaveToHardware,
@@ -70,6 +76,7 @@ import {
   visibleLeds,
   zoneIndicesNamed,
 } from '../lib/device'
+import { KIND_ICON } from '../lib/deviceIcons'
 import {
   EMPTY,
   blackOut,
@@ -124,6 +131,9 @@ const modes = computed(() => (desc.value ? hardwareModes(desc.value) : []))
 const error = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const busy = ref(false)
+/** Where the error and success notices show: under the header for actions of the header and the stage ("More
+ * actions", brightness, hiding a zone), which the settings column can be far below; else in that column. */
+const messageAt = ref<'top' | 'column'>('column')
 
 // ---- the ordered write path ------------------------------------------------------------------------------------
 
@@ -166,6 +176,9 @@ function write(w: Write) {
   else if (device.value) device.value.setting = { kind: 'mode', state: w.state }
   sender.push(w)
 }
+
+// Every colour, level and mode edit is a new intent, and its controls are in the column.
+watch(intent, (w) => w && (messageAt.value = 'column'), { flush: 'sync' })
 
 /** Colours to paint on: the latest local edit, else the engine's buffer. */
 const colors = computed<readonly string[]>(() =>
@@ -213,6 +226,8 @@ watch(
 watch(hiddenLeds, (off) => {
   selection.value = without(selection.value, off)
 })
+
+const SELECTION_HELP = 'Click an LED, drag across several, Ctrl-click to add. Right-click a zone to hide it.'
 
 const selectionText = computed(() => {
   const n = selection.value.size
@@ -305,6 +320,14 @@ const releasedLabel = computed(() => {
   return mode ? `Own lighting (${mode.name})` : 'Own lighting'
 })
 
+/** The mode menu. "Off" and the own lighting are placeholders: shown while current, never chosen. */
+const menuOptions = computed(() => [
+  ...(menuValue.value === DEFAULT ? [{ value: DEFAULT, label: 'Off', disabled: true }] : []),
+  ...(menuValue.value === RELEASED ? [{ value: RELEASED, label: releasedLabel.value, disabled: true }] : []),
+  ...(hasDirect.value ? [{ value: STATIC, label: 'Static (per LED)' }] : []),
+  ...modes.value.map((m) => ({ value: String(m.id), label: m.name })),
+])
+
 /** Colour editing is shown in static mode, and also while the device runs on its own (a colour takes control). */
 const editingStatic = computed(() => hasDirect.value && [STATIC, DEFAULT, RELEASED].includes(menuValue.value))
 /** The colour picker and LED selection: static editing on a device with colour LEDs. */
@@ -384,7 +407,13 @@ function onZoneMenu(index: number, e: MouseEvent) {
   if (!zone || busy.value) return
   const hidden = hiddenZones.value.has(index)
   menuItems.value = [
-    { label: hidden ? 'Unhide zone' : 'Hide zone', action: () => void setZoneHiddenTo(zone.name, !hidden) },
+    {
+      label: hidden ? 'Unhide zone' : 'Hide zone',
+      action: () => {
+        messageAt.value = 'top'
+        void setZoneHiddenTo(zone.name, !hidden)
+      },
+    },
   ]
   menuAt.value = menuPoint(e)
 }
@@ -464,6 +493,24 @@ async function onSave() {
   }
 }
 
+/** The entries of "More actions". The button itself stays usable, so focus can return to it while a save ends. */
+const deviceActions = computed<MenuItem[]>(() => {
+  const disabled = locked.value || busy.value
+  return [
+    {
+      label: 'Release',
+      disabled,
+      action: () => {
+        messageAt.value = 'top'
+        void onRelease()
+      },
+    },
+    ...(saveable.value
+      ? [{ label: 'Save to device', disabled, action: () => void (confirmSave.value = true) }]
+      : []),
+  ]
+})
+
 const selectAll = () => device.value && onSelect(new Set(colorScope.value))
 
 /**
@@ -488,22 +535,51 @@ const previewIntensity = computed(() => {
   <section class="page wide">
     <template v-if="device && desc">
       <PageHeader :title="desc.info.name" :back="{ to: '/lighting', label: 'Lighting' }">
-        <template #badge>
-          <StatusBadge v-if="deviceHidden" status="hidden">Hidden</StatusBadge>
-          <StatusBadge v-else :status="statusOf(device)">{{ STATUS_LABEL[statusOf(device)] }}</StatusBadge>
+        <template #lead>
+          <component :is="KIND_ICON[desc.info.kind]" class="kind-icon" aria-hidden="true" />
         </template>
-        <template #actions>
-          <Switch v-model="deviceState.showHiddenZones" label="Show hidden" compact />
+        <template #badge>
+          <StatusIcon :status="deviceHidden ? 'hidden' : statusOf(device)" />
+          <PopoverButton :key="desc.info.id" label="Device info" :icon="Info">
+            <KeyValueList class="small">
+              <dt>Kind</dt>
+              <dd>{{ kindLabel(desc.info.kind) }}</dd>
+              <dt>Vendor</dt>
+              <dd>{{ desc.info.vendor }}</dd>
+              <dt>Id</dt>
+              <dd class="mono">{{ desc.info.id }}</dd>
+              <template v-if="desc.info.firmware">
+                <dt>Firmware</dt>
+                <dd class="mono">{{ desc.info.firmware }}</dd>
+              </template>
+              <dt>LEDs</dt>
+              <dd class="count">{{ desc.leds.length }}</dd>
+            </KeyValueList>
+          </PopoverButton>
         </template>
         <template #controls>
           <BrightnessSlider
+            class="device-brightness"
             label="Brightness"
+            :icon="Sun"
             :value="device.brightness"
             :send="sendBrightness"
             :disabled="locked || brightnessUnsupported || nothingToDim"
             :hint="brightnessHint"
-            @error="brightnessFailed"
+            @error="(e: unknown) => ((messageAt = 'top'), brightnessFailed(e))"
           />
+        </template>
+        <template #actions>
+          <Tooltip text="Show hidden" align="end">
+            <IconButton
+              label="Show hidden"
+              :icon="deviceState.showHiddenZones ? Eye : EyeOff"
+              :pressed="deviceState.showHiddenZones"
+              no-title
+              @click="deviceState.showHiddenZones = !deviceState.showHiddenZones"
+            />
+          </Tooltip>
+          <MenuButton label="More actions" :items="deviceActions" tooltip />
         </template>
       </PageHeader>
 
@@ -521,113 +597,136 @@ const previewIntensity = computed(() => {
         </template>
       </Notice>
 
-      <div v-if="editingColors" class="row selection">
-        <span>{{ selectionText }}</span>
-        <Button variant="ghost" size="sm" :disabled="locked" @click="selectAll">All</Button>
-        <Button variant="ghost" size="sm" :disabled="locked" @click="onSelect(EMPTY)">None</Button>
-        <span class="muted small">Click an LED, drag across several, Ctrl-click to add. Right-click a zone to hide it.</span>
-      </div>
+      <template v-if="messageAt === 'top'">
+        <Notice v-if="error" variant="error">{{ error }}</Notice>
+        <Notice v-if="notice">{{ notice }}</Notice>
+      </template>
 
-      <Card padding="lg">
-        <DevicePreview
-          variant="stage"
-          :description="desc"
-          :colors="previewColors"
-          :selection="selection"
-          :interactive="editingColors && !locked"
-          :hidden-zones="hiddenZones"
-          :show-hidden="deviceState.showHiddenZones"
-          :intensity="previewIntensity"
-          @select="onSelect"
-          @zone-menu="onZoneMenu"
-        />
-      </Card>
-
-      <div class="panel">
-        <Field v-slot="{ id }" label="Mode">
-          <Select :id="id" :model-value="menuValue" :disabled="locked || busy" @update:model-value="onMenu">
-            <option v-if="menuValue === DEFAULT" :value="DEFAULT" disabled>Off</option>
-            <option v-if="menuValue === RELEASED" :value="RELEASED" disabled>{{ releasedLabel }}</option>
-            <option v-if="hasDirect" :value="STATIC">Static (per LED)</option>
-            <option v-for="m in modes" :key="m.id" :value="String(m.id)">{{ m.name }}</option>
-          </Select>
-        </Field>
-
-        <ColorPicker v-if="editingColors" :model-value="pickerColor" :disabled="locked" @update:model-value="onColor" />
-
-        <div v-if="editingStatic && levelRows.length > 0" class="levels">
-          <Field v-for="r in levelRows" :key="r.led" :label="r.label">
-            <template #default="{ id }">
-              <Slider
-                :id="id"
-                :model-value="levelOf(levelColors[r.led] ?? BLACK)"
-                :min="0"
-                :max="100"
-                :disabled="locked"
-                @update:model-value="onLevel(r.led, $event)"
-              />
-            </template>
-            <template #value>{{ levelOf(levelColors[r.led] ?? BLACK) }} %</template>
-          </Field>
-        </div>
-
-        <ModeControls
-          v-else-if="!editingStatic && activeMode && activeState"
-          :mode="activeMode"
-          :state="activeState"
-          :disabled="locked || busy"
-          @update="sendMode"
-        />
-      </div>
-
-      <Notice v-if="error" variant="error">{{ error }}</Notice>
-      <Notice v-if="notice">{{ notice }}</Notice>
-
-      <div v-if="resizable.length > 0" class="section">
-        <h2>LED count</h2>
-        <div class="zones">
-          <Field
-            v-for="z in resizable"
-            v-slot="{ id }"
-            :key="z.index"
-            :label="z.zone.name"
-            :class="{ 'hidden-zone': z.hidden }"
-          >
-            <NumberField
-              :id="id"
-              :model-value="z.zone.len"
-              :min="z.zone.resizable?.start ?? 0"
-              :max="z.zone.resizable?.end ?? 0"
-              :disabled="locked || busy || z.hidden"
-              @update:model-value="onResize(z.zone, z.index, $event)"
+      <div v-if="editingColors" class="selection">
+        <span class="selection-text">{{ selectionText }}</span>
+        <span class="selection-actions">
+          <Tooltip text="Select all">
+            <IconButton
+              class="quiet-icon"
+              label="Select all"
+              :icon="SquareCheckBig"
+              :disabled="locked"
+              no-title
+              @click="selectAll"
             />
-            <StatusBadge v-if="z.hidden" status="hidden">Hidden</StatusBadge>
-          </Field>
-        </div>
+          </Tooltip>
+          <Tooltip text="Select none">
+            <IconButton
+              class="quiet-icon"
+              label="Select none"
+              :icon="SquareDashed"
+              :disabled="locked"
+              no-title
+              @click="onSelect(EMPTY)"
+            />
+          </Tooltip>
+          <Tooltip v-slot="{ describedBy }" :text="SELECTION_HELP">
+            <IconButton label="Help" :icon="CircleQuestionMark" no-title :aria-describedby="describedBy" />
+          </Tooltip>
+        </span>
       </div>
 
-      <div class="section">
-        <h2>Device</h2>
-        <div class="row">
-          <Button :disabled="locked || busy" @click="onRelease">Release</Button>
-          <Button v-if="saveable" variant="danger" :disabled="locked || busy" @click="confirmSave = true">
-            Save to device
-          </Button>
+      <div class="device-body">
+        <div class="columns">
+          <div class="stage-area">
+            <DevicePreview
+              variant="stage"
+              :description="desc"
+              :colors="previewColors"
+              :selection="selection"
+              :interactive="editingColors && !locked"
+              :hidden-zones="hiddenZones"
+              :show-hidden="deviceState.showHiddenZones"
+              :intensity="previewIntensity"
+              @select="onSelect"
+              @zone-menu="onZoneMenu"
+            />
+          </div>
+
+          <div class="settings">
+            <div class="settings-content">
+              <Field class="mode-field" label="Mode" layout="inline">
+                <template #label><IconLabel text="Mode" :icon="Wand" /></template>
+                <template #default="{ id }">
+                  <Select
+                    :id="id"
+                    :model-value="menuValue"
+                    :options="menuOptions"
+                    :disabled="locked || busy"
+                    @update:model-value="onMenu"
+                  />
+                </template>
+              </Field>
+
+              <ColorPicker
+                v-if="editingColors"
+                :model-value="pickerColor"
+                :disabled="locked"
+                @update:model-value="onColor"
+              />
+
+              <div v-if="editingStatic && levelRows.length > 0" class="levels">
+                <Field v-for="r in levelRows" :key="r.led" :label="r.label" layout="column">
+                  <template #default="{ id, labelId }">
+                    <Slider
+                      :id="id"
+                      :aria-labelledby="labelId"
+                      :model-value="levelOf(levelColors[r.led] ?? BLACK)"
+                      :min="0"
+                      :max="100"
+                      :disabled="locked"
+                      @update:model-value="onLevel(r.led, $event)"
+                    />
+                  </template>
+                  <template #value>{{ levelOf(levelColors[r.led] ?? BLACK) }} %</template>
+                </Field>
+              </div>
+
+              <ModeControls
+                v-else-if="!editingStatic && activeMode && activeState"
+                :mode="activeMode"
+                :state="activeState"
+                :disabled="locked || busy"
+                @update="sendMode"
+              />
+
+              <div v-if="messageAt === 'column' && (error || notice)" class="messages">
+                <Notice v-if="error" variant="error">{{ error }}</Notice>
+                <Notice v-if="notice">{{ notice }}</Notice>
+              </div>
+
+              <div v-if="resizable.length > 0" class="led-count">
+                <h2>LED count</h2>
+                <div class="zones">
+                  <Field
+                    v-for="z in resizable"
+                    :key="z.index"
+                    :label="z.zone.name"
+                    layout="column"
+                    :class="{ 'hidden-zone': z.hidden }"
+                  >
+                    <template #default="{ id }">
+                      <NumberField
+                        :id="id"
+                        :model-value="z.zone.len"
+                        :min="z.zone.resizable?.start ?? 0"
+                        :max="z.zone.resizable?.end ?? 0"
+                        :disabled="locked || busy || z.hidden"
+                        @update:model-value="(messageAt = 'column'), onResize(z.zone, z.index, $event)"
+                      />
+                      <StatusIcon v-if="z.hidden" status="hidden" />
+                    </template>
+                  </Field>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-        <KeyValueList class="small facts">
-          <dt>Kind</dt>
-          <dd>{{ kindLabel(desc.info.kind) }}</dd>
-          <dt>Vendor</dt>
-          <dd>{{ desc.info.vendor }}</dd>
-          <dt>Id</dt>
-          <dd class="mono">{{ desc.info.id }}</dd>
-          <template v-if="desc.info.firmware">
-            <dt>Firmware</dt>
-            <dd class="mono">{{ desc.info.firmware }}</dd>
-          </template>
-          <dt>LEDs</dt>
-          <dd class="count">{{ desc.leds.length }}</dd>
-        </KeyValueList>
       </div>
 
       <ContextMenu :at="menuAt" :items="menuItems" @close="menuAt = null" />
@@ -638,7 +737,7 @@ const previewIntensity = computed(() => {
         confirm-label="Save to device"
         danger
         :busy="busy"
-        @confirm="onSave"
+        @confirm="(messageAt = 'top'), onSave()"
         @cancel="confirmSave = false"
       >
         <p>This writes the current mode into the device's flash memory, so the device shows it on its own, even without CaseControl.</p>
@@ -656,35 +755,134 @@ const previewIntensity = computed(() => {
 </template>
 
 <style scoped>
+.kind-icon {
+  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  color: var(--text-muted);
+}
+
+/* The brightness hint hangs in the space under the header, right aligned to the slider and its readout, so it stays
+   visible without moving the header row. */
+.device-brightness {
+  position: relative;
+}
+
+/* In a tight header the row's narrowest width must keep "100 %" on one line. */
+.device-brightness :deep(.value) {
+  white-space: nowrap;
+}
+
+.device-brightness :deep(.hint) {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  white-space: nowrap;
+}
+
 .selection {
-  gap: var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   margin-bottom: var(--space-4);
 }
 
-.panel {
+/* As wide as the longest usual text ("All visible zones"), so the buttons do not move while selecting. */
+.selection-text {
+  min-width: 15ch;
+  font-variant-numeric: tabular-nums;
+}
+
+.selection-actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+/* Without text, only the colour says that an icon button is disabled. */
+.quiet-icon:disabled {
+  color: var(--text-disabled);
+}
+
+/* Preview and settings column. Side by side from 700 px of content width, so also in the default 1100 px window; below
+   that (the narrowest windows) stacked. Container queries cannot read custom properties, so the number lives here and
+   in docs/design-system.md ("Layout") only. */
+.device-body {
+  container-type: inline-size;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+}
+
+/* The preview sits in the middle of the row's height, which side by side is usually the column's (its own height when
+   stacked, so nothing moves there). It keeps the full width and centres its zones itself. The padding is room for the
+   selection outline of the LEDs at the edges. */
+.stage-area {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding-block: var(--space-1);
+}
+
+.settings {
+  min-width: 0;
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--border);
+}
+
+.settings-content {
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  margin: var(--space-10) 0;
+  max-width: var(--device-controls-width);
 }
 
-.levels {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+@container (min-width: 700px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr) calc(var(--device-controls-width) + var(--space-8) + 1px);
+  }
+
+  .settings {
+    padding-top: 0;
+    padding-left: var(--space-8);
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
 }
 
-.facts {
-  margin-top: var(--space-6);
+/* The mode menu: its icon label, then the select over the rest of the column. */
+.settings-content .mode-field {
+  grid-template-columns: auto minmax(0, 1fr);
 }
 
+.mode-field :deep(.control > button) {
+  flex: 1;
+  max-width: none;
+}
+
+.levels,
+.messages,
 .zones {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
 }
 
-.hidden-zone {
+/* The column's gap spaces the notices; their own margin would add to it. */
+.messages > * {
+  margin-bottom: 0;
+}
+
+/* A section of its own at the end of the column. */
+.led-count {
+  margin-top: var(--space-4);
+}
+
+.hidden-zone :deep(.label),
+.hidden-zone :deep(.number-field) {
   opacity: 0.45;
 }
 

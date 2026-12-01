@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Controls for one hardware mode, limited to what its capabilities allow (ADR 0001 #25): speed, brightness,
-// direction and mode colours. Emits the whole new state on every change.
+// direction and mode colours. Emits the whole new state on every change. It sits in the device view's narrow settings
+// column (ADR 0001 #45), so its fields use Field's `column` layout.
 import { computed, ref, watch } from 'vue'
 import type { Direction, Mode, ModeState } from '../ipc'
 import { bounds, directionsOf, hasCap } from '../lib/device'
@@ -17,6 +18,11 @@ const brightness = computed(() =>
 const directions = computed(() => directionsOf(props.mode))
 const colorRange = computed(() =>
   props.mode.color_mode === 'ModeSpecific' && props.mode.colors ? bounds(props.mode.colors) : null,
+)
+
+const canAdd = computed(() => colorRange.value !== null && props.state.colors.length < colorRange.value[1])
+const canRemove = computed(
+  () => colorRange.value !== null && props.state.colors.length > Math.max(0, colorRange.value[0]),
 )
 
 const activeColor = ref(0)
@@ -63,10 +69,11 @@ const DIRECTION_LABEL: Record<Direction, string> = {
 
 <template>
   <div class="controls">
-    <Field v-if="speed" label="Speed">
-      <template #default="{ id }">
+    <Field v-if="speed" label="Speed" layout="column">
+      <template #default="{ id, labelId }">
         <Slider
           :id="id"
+          :aria-labelledby="labelId"
           :model-value="state.speed ?? speed[0]"
           :min="speed[0]"
           :max="speed[1]"
@@ -77,10 +84,11 @@ const DIRECTION_LABEL: Record<Direction, string> = {
       <template #value>{{ state.speed }}</template>
     </Field>
 
-    <Field v-if="brightness" label="Brightness">
-      <template #default="{ id }">
+    <Field v-if="brightness" label="Brightness" layout="column">
+      <template #default="{ id, labelId }">
         <Slider
           :id="id"
+          :aria-labelledby="labelId"
           :model-value="state.brightness ?? brightness[1]"
           :min="brightness[0]"
           :max="brightness[1]"
@@ -91,7 +99,7 @@ const DIRECTION_LABEL: Record<Direction, string> = {
       <template #value>{{ state.brightness }}</template>
     </Field>
 
-    <Field v-if="directions.length > 0 && directions.length <= 4" label="Direction" group>
+    <Field v-if="directions.length > 0 && directions.length <= 4" label="Direction" layout="column" group>
       <SegmentedControl
         :model-value="state.direction ?? directions[0] ?? 'Left'"
         :options="directionOptions"
@@ -99,18 +107,17 @@ const DIRECTION_LABEL: Record<Direction, string> = {
         @update:model-value="update({ direction: $event })"
       />
     </Field>
-    <Field v-else-if="directions.length > 4" v-slot="{ id }" label="Direction">
+    <Field v-else-if="directions.length > 4" v-slot="{ id }" label="Direction" layout="column">
       <Select
         :id="id"
         :model-value="state.direction ?? directions[0] ?? 'Left'"
+        :options="directionOptions"
         :disabled="disabled"
         @update:model-value="update({ direction: $event as Direction })"
-      >
-        <option v-for="d in directions" :key="d" :value="d">{{ DIRECTION_LABEL[d] }}</option>
-      </Select>
+      />
     </Field>
 
-    <Field v-if="colorRange && colorRange[1] > 0" label="Colours" layout="stacked" group>
+    <Field v-if="colorRange && colorRange[1] > 0" label="Colours" layout="column" group>
       <div class="colors">
         <div class="row">
           <button
@@ -125,12 +132,10 @@ const DIRECTION_LABEL: Record<Direction, string> = {
             :disabled="disabled"
             @click="activeColor = i"
           />
-          <Button v-if="state.colors.length < colorRange[1]" :disabled="disabled" @click="addColor">Add colour</Button>
-          <Button
-            v-if="state.colors.length > colorRange[0] && state.colors.length > 0"
-            :disabled="disabled"
-            @click="removeColor"
-          >
+        </div>
+        <div v-if="canAdd || canRemove" class="row">
+          <Button v-if="canAdd" :disabled="disabled" @click="addColor">Add colour</Button>
+          <Button v-if="canRemove" :disabled="disabled" @click="removeColor">
             Remove colour
           </Button>
         </div>
@@ -163,6 +168,16 @@ const DIRECTION_LABEL: Record<Direction, string> = {
   flex-direction: column;
   gap: var(--space-4);
   width: 100%;
+}
+
+/* Up to four directions, also with long names ("Horizontal"), share the column's width. */
+.controls :deep(.segmented) {
+  flex: 1;
+}
+
+.controls :deep(.segment) {
+  min-width: 0;
+  padding: 0 var(--space-1);
 }
 
 /* Colour chips follow the LED border and selection rules. */

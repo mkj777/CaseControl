@@ -2,10 +2,12 @@
 // A brightness slider (ADR 0001 #33): a labelled Slider with a percent readout. While dragging it sends live
 // (coalesced, `persist = false`); when the drag ends it sends the final value once more with `persist = true`. Until
 // that last send has finished it shows its own value, so a device refresh in between cannot pull the thumb back.
-// It sits in a page toolbar, so it uses the inline Field layout.
+// It sits in a page toolbar, so it uses the inline Field layout. With `icon` the visible label is that icon, with the
+// label as its tooltip; the label's text stays (visually hidden) as the slider's accessible name.
+import type { LucideIcon } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { latestSender } from '../lib/throttle'
-import { Field, Slider } from './ui'
+import { Field, IconLabel, Slider } from './ui'
 
 const props = withDefaults(
   defineProps<{
@@ -16,8 +18,9 @@ const props = withDefaults(
     send: (percent: number, persist: boolean) => Promise<unknown>
     disabled?: boolean
     hint?: string
+    icon?: LucideIcon
   }>(),
-  { disabled: false, hint: undefined },
+  { disabled: false, hint: undefined, icon: undefined },
 )
 const emit = defineEmits<{ error: [error: unknown] }>()
 
@@ -51,9 +54,13 @@ async function onChange(v: number) {
 
 <template>
   <Field :label="label" :hint="hint" layout="inline">
-    <template #default="{ id, describedBy }">
+    <template v-if="icon" #label>
+      <IconLabel :text="label" :icon="icon" />
+    </template>
+    <template #default="{ id, labelId, describedBy }">
       <Slider
         :id="id"
+        :aria-labelledby="labelId"
         :aria-describedby="describedBy"
         :model-value="shown"
         :min="0"

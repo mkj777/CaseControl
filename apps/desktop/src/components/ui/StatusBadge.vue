@@ -3,7 +3,7 @@
 // for the states that need attention: Faulted (red) and a running conflict (amber).
 //   active       device under control             released     device in its own hardware mode
 //   hidden       hidden device or zone            faulted      device stopped after an error
-//   running      conflicting software is running  not-running  conflicting software installed or not running
+//   running      conflicting software is running  not-running  conflicting software that is not running
 //   current      the active profile
 export type BadgeStatus = 'active' | 'released' | 'hidden' | 'faulted' | 'running' | 'not-running' | 'current'
 

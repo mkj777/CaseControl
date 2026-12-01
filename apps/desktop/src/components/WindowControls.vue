@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Minimise, maximise/restore and close for the undecorated main window (ADR 0001 #29). Close hides to the tray,
-// like the Windows close button did. Segoe Fluent glyphs, grey hover (no red, ADR 0001 #23).
+// like the Windows close button did. Lucide icons with 1 px strokes, grey hover (no red, ADR 0001 #23).
+import { Copy, Minus, Square, X } from '@lucide/vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { hideToTray } from '../ipc'
@@ -42,21 +43,18 @@ onBeforeUnmount(() => {
 const minimise = () => win.minimize().catch(report)
 const toggleMaximise = () => win.toggleMaximize().catch(report)
 const close = () => hideToTray().catch(report)
-
-// Segoe Fluent Icons code points (docs/design-system.md, "App shell").
-const GLYPH = { minimise: '', maximise: '', restore: '', close: '' }
 </script>
 
 <template>
   <div class="controls">
-    <IconButton window label="Minimise" :glyph="GLYPH.minimise" @click="minimise" />
+    <IconButton window label="Minimise" :icon="Minus" @click="minimise" />
     <IconButton
       window
       :label="maximized ? 'Restore' : 'Maximise'"
-      :glyph="maximized ? GLYPH.restore : GLYPH.maximise"
+      :icon="maximized ? Copy : Square"
       @click="toggleMaximise"
     />
-    <IconButton window label="Close" :glyph="GLYPH.close" @click="close" />
+    <IconButton window label="Close" :icon="X" @click="close" />
   </div>
 </template>
 

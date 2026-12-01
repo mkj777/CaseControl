@@ -3,9 +3,12 @@
 // device change is saved into it, so there is no Save. The button shows the active profile's name; its menu lists the
 // profiles with the active one checked (choosing another switches to it), then New profile, Duplicate, Rename and
 // Delete for the active profile. Rename opens a small dialog; Delete confirms first and is disabled for the last
-// profile. The menu is the ContextMenu, opened under the button (docs/design-system.md, "Select and menu").
+// profile. The menu is a Reka UI DropdownMenu that looks and behaves like the context menu, left aligned under the
+// button (docs/design-system.md, "Select and menu").
+import { ChevronDown } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
-import { Button, ConfirmDialog, ContextMenu, Dialog, Notice, TextField, type MenuItem } from './ui'
+import { DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
+import { Button, ConfirmDialog, Dialog, MenuPanel, Notice, TextField, type MenuItem } from './ui'
 import {
   applyProfile,
   createProfile,
@@ -68,32 +71,15 @@ async function switchTo(name: string) {
 
 // ---- menu --------------------------------------------------------------------------------------------------------
 
-const at = ref<{ x: number; y: number } | null>(null)
-// As in MenuButton: a press on the button while the menu is open closes it (the menu listens on the window first);
-// the click that follows must not open it again.
-let closedAt = -1
-let swallowClick = false
+const menuOpen = ref(false)
+const trigger = ref<InstanceType<typeof Button> | null>(null)
 
-function onPointerDown() {
-  swallowClick = performance.now() - closedAt < 50
+function onSelect(item: MenuItem) {
+  // Focus goes back first, so a dialog the action opens returns it to this button when it closes.
+  ;(trigger.value?.$el as HTMLElement | undefined)?.focus()
+  menuOpen.value = false
+  item.action()
 }
-
-function onClick(e: MouseEvent) {
-  if (swallowClick) {
-    swallowClick = false
-    return
-  }
-  const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-  at.value = { x: r.left, y: r.bottom + 4 }
-}
-
-function onClose() {
-  at.value = null
-  closedAt = performance.now()
-}
-
-/** Segoe Fluent Icons "ChevronDown". */
-const CHEVRON = ''
 
 const LAST_PROFILE = 'The last profile cannot be deleted.'
 
@@ -169,20 +155,29 @@ async function onDelete() {
 </script>
 
 <template>
-  <Button
-    class="profile-button"
-    :disabled="disabled || busy"
-    aria-haspopup="menu"
-    :aria-expanded="at !== null"
-    :aria-label="`Profile: ${active ?? 'none'}`"
-    :title="active ?? undefined"
-    @pointerdown="onPointerDown"
-    @click="onClick"
-  >
-    <span class="name">{{ active ?? 'Profile' }}</span>
-    <span class="chevron" aria-hidden="true">{{ CHEVRON }}</span>
-  </Button>
-  <ContextMenu :at="at" :items="items" @close="onClose" />
+  <DropdownMenuRoot v-model:open="menuOpen" :modal="false">
+    <DropdownMenuTrigger as-child :disabled="disabled || busy">
+      <Button
+        ref="trigger"
+        class="profile-button"
+        :disabled="disabled || busy"
+        :aria-label="`Profile: ${active ?? 'none'}`"
+        :title="active ?? undefined"
+      >
+        <span class="name">{{ active ?? 'Profile' }}</span>
+        <ChevronDown class="chevron" aria-hidden="true" />
+      </Button>
+    </DropdownMenuTrigger>
+    <MenuPanel
+      :open="menuOpen"
+      :items="items"
+      side="bottom"
+      align="start"
+      :side-offset="4"
+      @select="onSelect"
+      @dismiss="menuOpen = false"
+    />
+  </DropdownMenuRoot>
 
   <Dialog :open="renaming !== null" title="Rename profile" :busy="busy" @close="renaming = null">
     <form :id="formId" class="rename" @submit.prevent="onRename">
@@ -229,8 +224,8 @@ async function onDelete() {
 
 .chevron {
   flex: none;
-  font-family: var(--font-icon);
-  font-size: 10px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
   color: var(--text-muted);
 }
 

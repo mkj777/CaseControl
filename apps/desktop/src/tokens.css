@@ -34,13 +34,13 @@
   /* ---- 2. Roles --------------------------------------------------------------------------------------------- */
   /* Surfaces: depth comes from one step lighter per level, never from shadows or gradients. */
   --bg: var(--grey-2); /* window, content area */
-  --surface: var(--grey-3); /* sidebar, cards, tiles, dialogs, menus, preview stage */
-  --surface-raised: var(--grey-4); /* secondary buttons, selected nav item, tile hover */
+  --surface: var(--grey-3); /* sidebar, dialogs, menus, popovers, notices, device item hover */
+  --surface-raised: var(--grey-4); /* secondary buttons, selected nav item */
   --surface-hover: var(--grey-5); /* hover on raised things, menu item hover */
   --surface-pressed: var(--grey-6); /* :active */
 
   /* Lines */
-  --border: var(--grey-6); /* card and list dividers (1.38 / 1.30 : 1, decorative only) */
+  --border: var(--grey-6); /* list and column dividers (1.38 / 1.30 : 1, decorative only) */
   --border-strong: var(--grey-7); /* hover borders, dialog edge, pills (1.70 / 1.60 : 1) */
 
   /* Fields (ADR #30): subtle border plus a lighter fill. Accepted below the WCAG 3:1 control-edge target
@@ -97,11 +97,10 @@
   /* Type: system font, two weights, four sizes. */
   --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
-  --font-icon: 'Segoe Fluent Icons', 'Segoe MDL2 Assets'; /* functional glyphs only (window buttons, back, close) */
 
   --text-sm: 13px; /* hints, metadata, badges */
   --text-md: 15px; /* body, controls */
-  --text-lg: 18px; /* section titles (h2), tile and list item names, dialog titles */
+  --text-lg: 18px; /* section titles (h2), list item names, dialog titles */
   --text-xl: 28px; /* page title (h1) */
   --leading-tight: 1.25; /* headings, single-line controls */
   --leading: 1.5; /* body text */
@@ -112,7 +111,7 @@
   /* Radius */
   --radius-sm: 6px; /* LED keys, small colour swatches */
   --radius-md: 10px; /* controls, menus, notices */
-  --radius-lg: 18px; /* cards, tiles, preview stage, dialogs */
+  --radius-lg: 18px; /* dialogs, device item hover */
   --radius-full: 999px; /* pills, dots, switch track */
 
   /* Motion: colour, border and background only; nothing slides or scales. */
@@ -130,8 +129,13 @@
   --control-height: 36px; /* buttons, text fields, selects, segmented control */
   --control-height-sm: 28px; /* buttons inside list rows, menu items */
   --icon-button-size: 32px;
+  --icon-size: 16px; /* Lucide icons: icon buttons, back link, eyedropper, the stop-service button */
+  --icon-size-sm: 14px; /* Lucide icons inside text: menu check mark, dropdown chevrons */
+  --icon-size-window: 14px; /* title bar buttons (1 px strokes, like the Windows caption glyphs) */
   --switch-width: 40px;
   --switch-height: 22px;
+  --slider-thumb-size: 16px; /* the Slider, drawn like the native Chromium range it replaced */
+  --slider-track-height: 4px;
   --control-max-width: 320px; /* widest a text field, select or slider grows (Field control column) */
   --row-max-width: 640px; /* settings rows, switch rows, stacked fields */
   --toolbar-control-width: 200px; /* the slider of an inline Field in a page toolbar (brightness) */
@@ -145,7 +149,10 @@
   --page-pad-top: var(--space-10);
   --page-max-text: 760px; /* Profiles, Conflicts, Settings */
   --page-max-wide: 1440px; /* Devices overview and device view (fluid, ADR #28) */
-  --tile-min: 260px; /* two tile columns at the 860 px minimum window */
+  --device-column-min: 280px; /* Lighting overview: two device columns at 860 and 1100 px, at most three */
+  --device-preview-min-height: 96px; /* the preview area of a device item, the height of a single-zone swatch */
+  --device-swatch-width: 192px; /* a single-zone device on the Lighting overview, 2 : 1 (a third beside other zones) */
+  --device-controls-width: 300px; /* the device view's settings column: six swatches in a row, as in a colour popover */
   --dialog-width: 480px;
   --menu-min-width: 180px;
   --popover-width: 320px; /* the ColorPicker popover of a colour button: two rows of swatches */
@@ -155,8 +162,9 @@
   color-scheme: dark;
 }
 
-/* One breakpoint, by window width. Custom properties cannot be used inside media queries, so the 1100 px lives
-   here and in docs/design-system.md only. */
+/* The one token breakpoint, by window width. Custom properties cannot be used inside media queries, so the 1100 px lives
+   here and in docs/design-system.md only. (The Lighting toolbar and the device view have layout breakpoints of their
+   own, in PageHeader.vue and DevicePage.vue.) */
 @media (max-width: 1099px) {
   :root {
     --page-pad-x: var(--space-8);

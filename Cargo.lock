@@ -413,7 +413,7 @@ dependencies = [
 
 [[package]]
 name = "casecontrol-desktop"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "anyhow",
  "cc-config",
@@ -449,7 +449,7 @@ dependencies = [
 
 [[package]]
 name = "cc-config"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "cc-core",
  "directories",
@@ -464,7 +464,7 @@ dependencies = [
 
 [[package]]
 name = "cc-conflicts"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "cc-core",
  "cc-system",
@@ -479,7 +479,7 @@ dependencies = [
 
 [[package]]
 name = "cc-core"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "bitflags 2.13.2",
  "serde",
@@ -489,7 +489,7 @@ dependencies = [
 
 [[package]]
 name = "cc-drivers"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "cc-core",
  "cc-hid",
@@ -500,7 +500,7 @@ dependencies = [
 
 [[package]]
 name = "cc-engine"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "cc-config",
  "cc-core",
@@ -515,7 +515,7 @@ dependencies = [
 
 [[package]]
 name = "cc-hid"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "cc-core",
  "crossbeam-channel",
@@ -527,7 +527,7 @@ dependencies = [
 
 [[package]]
 name = "cc-nvapi"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "thiserror 2.0.21",
  "tracing",
@@ -537,7 +537,7 @@ dependencies = [
 
 [[package]]
 name = "cc-system"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "thiserror 2.0.21",
  "tracing",

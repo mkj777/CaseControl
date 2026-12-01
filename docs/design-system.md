@@ -32,12 +32,15 @@ underneath the roles, so the owner can retune greys without touching role names.
 1. **The device is the colour.** The UI is neutral greys and white. Saturated colour on screen comes from LED
    previews and colour swatches (ADR #23). The one exception (ADR #30): a muted red for Faulted, errors and danger
    and a muted amber for warnings, as text and thin lines only. Nothing competes with the previews: no gradients,
-   glows, glass, coloured accents, emoji or decorative icons.
+   glows, glass, coloured accents, emoji or decorative icons. Where the owner asked for icons (ADR #44: sidebar,
+   Lighting toolbar and device items; ADR #45: device view), they are monochrome Lucide icons in text colours.
 2. **Few, large things with space around them** (ADR #15). Prefer one more scroll over one more column. Large
    spacing separates sections; borders are the exception.
 3. **Calm native tool.** System font, Windows conventions (title bar buttons, toggle switches for settings that
    apply immediately, in-app context menus), motion only to soften a colour change.
-4. **Words carry meaning.** Status and danger are readable from the text alone; any visual cue is extra.
+4. **Words carry meaning.** Status and danger are readable from the text alone; any visual cue is extra. The one
+   exception is the [status icon](#status-icon) of a device or hidden zone (ADR #44, #45): a distinct shape per status,
+   with the word as its tooltip and in the DOM for screen readers.
 5. **Every value comes from a token, every repeated pattern from a primitive.** If a page needs a value that is not
    a token, the token set is wrong or the page is.
 
@@ -72,7 +75,7 @@ two status hues, which are the only non-grey UI colours (ADR #30).
 | Group | Tokens | Rule |
 |---|---|---|
 | Surfaces | `--bg`, `--surface`, `--surface-raised`, `--surface-hover`, `--surface-pressed` | Each level is one step lighter. A thing on `--surface` hovers to `--surface-raised`; a thing on `--surface-raised` hovers to `--surface-hover`. |
-| Lines | `--border`, `--border-strong` | `--border` divides (cards, list rows). `--border-strong` for hover and overlays. |
+| Lines | `--border`, `--border-strong` | `--border` divides (list rows, the device view's settings column). `--border-strong` for hover and overlays. |
 | Fields | `--field-bg`, `--field-border`, `--field-border-hover`, `--field-border-focus` | Text fields, selects, number fields: a fill one step lighter than the surface and a subtle border (ADR #30). Focus turns the border `--text` and adds the focus ring. |
 | Text | `--text`, `--text-muted`, `--text-faint`, `--text-disabled` | Body and names in `--text`; descriptions, labels, hints in `--text-muted`; placeholders and tertiary metadata in `--text-faint`; `--text-disabled` only for disabled controls. |
 | Accent | `--accent`, `--accent-hover`, `--accent-text` | Neutral white. Primary button, switch on, selected segment. One primary action per view. |
@@ -91,29 +94,51 @@ two status hues, which are the only non-grey UI colours (ADR #30).
 | Inside a control, icon to label | `--space-2` |
 | Between related items (label and value, buttons in a row) | `--space-3` |
 | Inside a group (settings rows, list item content) | `--space-4` |
-| Card padding, gap between tiles, dialog padding | `--space-6` |
-| Page header to content, preview stage padding | `--space-10` |
+| Gap between rows of device items and between groups in the device view's settings column, dialog padding | `--space-6` |
+| Page header to content | `--space-10` |
 | Between sections | `--space-14` |
 
 **Type.** Font `--font-sans` (Segoe UI Variable, system fallback), `--font-mono` for ids, hex values and firmware
-strings, `--font-icon` (Segoe Fluent Icons, ships with Windows 11) for functional glyphs only.
+strings.
+
+**Icons** (ADR #43). Every icon is a [Lucide](https://lucide.dev) icon from `@lucide/vue`, imported one by one
+(`import { X } from '@lucide/vue'`), drawn in `currentColor` with `aria-hidden`; the control around it carries the
+name. No icon fonts, glyph characters or hand-written SVG. Sizes: `--icon-size` (16 px: icon buttons, back link,
+eyedropper, the end process / stop service button of a conflict row), `--icon-size-sm` (14 px: menu and list check marks,
+dropdown chevrons), `--icon-size-window` (14 px with 1 px strokes: window buttons). Other icons keep Lucide's 2 px
+stroke. In use: `Minus`, `Square`, `Copy` (restore), `X` (close, dismiss), `ChevronDown`, `ChevronUp`, `Ellipsis`,
+`Check`, `CircleQuestionMark`, `ArrowLeft`, `Pipette`, `CircleStop`; sidebar (ADR #44) `Lightbulb`, `ShieldAlert`,
+`Settings`; Lighting toolbar `Power`, `PowerOff`, `Eye`, `EyeOff`, `RefreshCw`, `Sun`; device view (ADR #45) `ArrowLeft`,
+`Info`, `Sun`, `Eye`, `EyeOff`, `Ellipsis`, `SquareCheckBig` (Select all), `SquareDashed` (Select none),
+`CircleQuestionMark`, `Wand` (mode menu); status `CircleCheck`, `CircleDashed`, `TriangleAlert`, `EyeOff`; device kinds
+as listed under [Device item](#device-item).
+
+## Primitive layer
+
+Interactive components are built on [Reka UI](https://reka-ui.com) (`reka-ui`, ADR #43): Dialog and AlertDialog,
+DropdownMenu (context menu, menu button, profile dropdown), Popover, Tooltip, Select, Switch, Slider, RadioGroup,
+Toggle, Toast, NumberField and Collapsible. Reka supplies roles, keyboard handling and focus; the look comes from
+this document and the tokens. Pages import the primitives in `components/ui/`, not Reka. Content that Reka renders
+outside the component (portals) is styled by a non-scoped block with `cc-` class names. Hand-written on purpose: the
+colour picker's saturation / value area and hue bar (Reka's ColorArea cannot do its 2 % and 10 % key steps), its
+swatches, the colour chips in the mode controls and the native checkboxes of the start dialog.
 
 | Token | Size | Weight | Line height | Use |
 |---|---|---|---|---|
 | `--text-xl` | 28 px | 600 | 1.25 | Page title (h1), one per page |
-| `--text-lg` | 18 px | 600 | 1.25 | Section title (h2), tile and dialog titles; list row names (400: profiles, conflict findings) |
-| `--text-md` | 15 px | 400 | 1.5 | Body, controls |
+| `--text-lg` | 18 px | 600 | 1.25 | Section title (h2), dialog titles; list row and conflict row names (400) |
+| `--text-md` | 15 px | 400 | 1.5 | Body, controls; device names on Lighting (600) |
 | `--text-sm` | 13 px | 400 | 1.5 | Hints, metadata, badges, zone names |
 
 Running text stops at `--measure` (60ch). Numbers that change (values next to sliders, LED counts) use
 `font-variant-numeric: tabular-nums`. Sentence case everywhere ("Save to device", not "Save To Device").
 
 **Radius:** `--radius-sm` 6 (LED keys, small swatches), `--radius-md` 10 (controls, menus, notices), `--radius-lg`
-18 (cards, tiles, preview stage, dialogs), `--radius-full` (pills, dots, switch). The compact tile preview keeps
-2 px keys, since 6 px would turn its 10 px keys into dots.
+18 (device item hover, dialogs), `--radius-full` (pills, dots, switch). The overview preview
+keeps 3 px key corners, since 6 px would turn its small keys into dots.
 
-**Elevation.** No shadows in the page. Depth is surface step plus border: page `--bg`, cards `--surface` with
-`--border`, interactive cards hover to `--surface-raised` with `--border-strong`. Only overlays (context menu,
+**Elevation.** No shadows in the page, and no cards: content sits directly on `--bg`, and a 1 px `--border` line
+divides where space is not enough. A device item hovers to `--surface`; notices are `--surface` boxes. Only overlays (context menu,
 dialog, toast, popover, tooltip) add `--shadow-overlay`, to separate them from what they cover.
 
 **Motion.** `--duration` 120 ms, `--ease` ease-out, for `color`, `background-color` and `border-color` only.
@@ -132,10 +157,10 @@ The window is at least 860 x 560 (`tauri.conf.json`).
 ┌───────────────┬──────────────────────────────────────────────┐
 │ ◉ CaseControl │  (drag region)                   ─   □   ✕   │  32 px, --titlebar-height
 │               │                                              │
-│ Lighting      │   Page title                      [Action]   │  page header (Lighting: title hidden)
-│ Profiles      │   [Lighting controls]       [View actions]   │  toolbar row (optional)
-│ Conflicts     │                                              │  --space-10
-│ Settings      │   content                                    │
+│ (i) Lighting  │   Page title                      [Action]   │  page header (Lighting: title hidden)
+│ (i) Conflicts │   [Lighting controls]       [View actions]   │  toolbar row (optional)
+│ (i) Settings  │                                              │  --space-10
+│               │   content                                    │
 │               │                                              │
 │ v0.1.0        │                                              │  version, bottom left
 └───────────────┴──────────────────────────────────────────────┘
@@ -144,13 +169,44 @@ The window is at least 860 x 560 (`tauri.conf.json`).
 
 - **Sidebar** 220 px, fixed. **Content** scrolls on its own; the sidebar and the window buttons stay put.
 - **Content padding:** `--page-pad-top` 40 px; `--page-pad-x` 56 px, and 32 px when the window is narrower than
-  1100 px. That is the only breakpoint. At the minimum width this leaves 576 px of content.
+  1100 px. At the minimum width this leaves 576 px of content (about 15 px less while the page scrolls).
+- **Breakpoints:** besides that one by window width, two layout breakpoints: the Lighting toolbar below 964 px window
+  width ([Page header](#page-header)), and the device view's settings column at 700 px of content width, a container
+  query (below). Neither can use custom properties, so each number is in its component and here.
 - **Page widths:** text pages (Profiles, Conflicts, Settings) stop at `--page-max-text` 760 px, left aligned. The
   device pages are fluid up to `--page-max-wide` 1440 px (ADR #28).
-- **Tile grid:** `repeat(auto-fill, minmax(var(--tile-min), 1fr))`, gap `--space-6`. With `--tile-min` 260 px:
-  2 columns at 860 px, 2 at 1100 px, 3 at 1440 px, 5 at 1920 px.
-- **Device view:** back link, header, selection controls, then the preview stage at full content width, then the
-  controls panel, then sections (LED count, Device). The stage is the largest thing on the page.
+- **Device grid** (Lighting, ADR #44): `repeat(auto-fill, minmax(max(var(--device-column-min), a third), 1fr))`, so
+  never more than three columns; row gap `--space-6`, column gap `--space-4`, plus each item's `--space-4` padding.
+  With `--device-column-min` 280 px: 2 columns at 860 and 1100 px, 3 at 1600 px and wider. The grid has a negative
+  margin of `--space-4` (top and sides), so previews and names line up with the toolbar's edges and only the hover
+  tint reaches outside.
+- **Device view** (ADR #45): the header row, the faulted or hidden notices, the selection row, then two columns: the
+  preview stage, and to its right the settings column behind a 1 px `--border` line, `--space-8` on both sides of the
+  line. The preview is centred in the area left of the line, horizontally and vertically within the row's height (the
+  column's, when that is taller), so a device with few LEDs does not look lost in a corner. The selection row stays at
+  the top left. Notices of header and stage actions (More actions, brightness, hiding a zone:
+  "Saved to the device.", errors) show under the header, because a stacked column can be far below it; notices of the
+  column's own controls show in the column. The column's content is `--device-controls-width` (300 px: swatches wrap six
+  and five, as in the colour popover), top to bottom `--space-6` apart: mode menu; colour picker, white level sliders
+  and / or the mode's controls; the column's error notices; LED count (h2, `--space-4` more above it). Below
+  **700 px of content width** (window narrower than about 984 px while the page does not scroll, 999 px while it does)
+  the column drops under the preview, at the same 300 px, with the line above it, and the preview is centred
+  horizontally. So the default 1100 px window is side by side (a full-size keyboard's keys are about 15 px there, 39 px
+  at 1600), and the 860 px minimum is stacked.
+
+  ```
+  <  [kbd] Keyboard  (v) (i)              [sun] ──●── 100 %  [eye] [...]
+
+  All visible zones  [all] [none] [?]
+                                       | [mode] Static (per LED) v
+                                       | o o o o o o
+               preview                 | o o o o (pip)
+                                       |
+                                       | LED count
+                                       | Header
+                                       | [ 30 ]  0 to 120
+  ```
+
 - **Vertical rhythm:** page header to content `--space-10`; section to section `--space-14`; inside a section
   `--space-4`; a section starts with an h2.
 - **Forms in rows:** label column 120 px, control up to `--control-max-width` (320 px), value 48 px (the former
@@ -183,9 +239,12 @@ unless noted.
   minimise, maximise/restore and close at the top right, each `--window-button-width` x `--titlebar-height`. The
   shell also renders the window's one Toast.
 - **Nav item:** `--control-height`, padding `--space-3`, `--radius-md`, `--text-muted`. Hover and current:
-  `--text` on `--surface-raised`. Current item also gets `aria-current="page"`. Text only, no icons.
-- **Window buttons:** glyphs from `--font-icon` (`E921` minimise, `E922` maximise, `E923` restore, `E8BB` close),
-  10 px, `--text-muted`. Hover `--surface-hover` with `--text`, pressed `--surface-pressed`. Close hovers grey too,
+  `--text` on `--surface-raised`. Current item also gets `aria-current="page"`. Icon and text (ADR #44): Lighting
+  `Lightbulb`, Conflicts `ShieldAlert`, Settings `Settings`, `--icon-size` in the item's text colour, centred in a box
+  as wide as the brand icon with `--space-2` after it, so the icons sit under the brand icon and the labels line up
+  with "CaseControl". The version line keeps its inset at the left edge of that column.
+- **Window buttons:** Lucide `Minus` (minimise), `Square` (maximise), `Copy` (restore), `X` (close),
+  `--icon-size-window` with 1 px strokes, `--text-muted`. Hover `--surface-hover` with `--text`, pressed `--surface-pressed`. Close hovers grey too,
   not red (ADR #23). Close hides to tray. No focus ring offset into the window edge: use `outline-offset: -2px`.
 - **Rules:** nothing else goes into the title strip. Double-click on the strip toggles maximise. The shell is
   being built by the current phase 3 work (brief `docs/briefs/phase3/01-hide-layout-frame.md`); this entry
@@ -193,46 +252,86 @@ unless noted.
 
 ### Page header
 
-- **Anatomy:** optional back link (`← Lighting`, `--text-muted`, hover `--text`, `--space-6` below), h1 with an
-  optional status badge next to it, at most one description line in `--text-muted` up to `--measure`, and the
-  view actions (slot `actions`) at the top right.
-- **Hidden title** (`titleHidden`): a top-level page whose name the sidebar already shows and whose header is only
-  a toolbar (the Lighting overview) has no visible title. The h1 stays as a visually hidden heading, so the page
-  keeps its accessible name, and the toolbar row is the first thing on the page (no gap above it).
+- **Anatomy:** h1 with an optional status badge next to it, at most one description line in `--text-muted` up to
+  `--measure`, and the view actions (slot `actions`) at the top right. A page with a back link uses the detail header
+  instead.
+- **Detail header** (prop `back`, the device view, ADR #45), one row, vertically centred: on the left the back link as
+  an icon (`ArrowLeft`, the look of an [Icon button](#icon-button), name and Tooltip "Lighting"; its arrow sits on the
+  content's left edge), the kind icon (slot `lead`, `--text-muted`), the name as the h1 (`--text-xl`), then slot
+  `badge`: the [status icon](#status-icon) and the [Popover button](#popover-button) "Device info". `--space-3` between
+  them. On the right: device brightness (slot `controls`, `Sun` icon label), then Show hidden (a toggle icon button as
+  on Lighting) and the Menu button "More actions" (slot `actions`, `--space-1` apart), each with a Tooltip aligned to
+  the right where needed. The slider grows to `--toolbar-control-width` and shrinks first; when the whole name does not
+  fit beside the right side at its narrowest, the right side moves to a second row, right aligned. A name longer than a
+  whole row ellipsizes (full text in the DOM and as native tooltip). The brightness hint stays visible: it hangs under
+  the slider in the space below the header, right aligned, without moving the row. Without a title ("Device not
+  found") the header is the back icon alone.
+- **Hidden title** (`titleHidden`): a top-level page whose name the sidebar already shows (Lighting, Conflicts,
+  Settings) has no visible title or description. The h1 stays as a visually hidden heading, so the page keeps its
+  accessible name. The toolbar row, if there is one, is the first thing on the page (no gap above it): on Conflicts
+  it holds only Scan, left aligned. Without one (Settings) the header takes no space.
 - **Toolbar row:** a page with page-wide lighting controls (slot `controls`) gets one toolbar row under the title
   (`--space-6` above it, none with a hidden title): the `controls` group on the left, the `actions` group on the
   right in the same row instead of next to the title. Gap `--space-4` inside a group, `--space-6` between the
   groups. One group is flexible and holds the brightness slider: it is `--toolbar-control-width` (200 px) when there
   is room and shrinks to `--toolbar-control-min-width` (80 px) before anything wraps; only then does the right group
-  move to a second row. By default the left group is the flexible one (a device page: Brightness | Show hidden; the
-  view actions on a second row are left aligned). The Lighting page (ADR #41) sets `flexActions`: left, the profile
-  dropdown, the takeover button (Take over all / Release all), Show hidden and Rescan at their own widths; right, All
-  brightness, the fallback colour button and the help "?" (IconButton in a Tooltip), kept at the right edge, also on
-  a second row of their own. The colour popover and the tooltip open with `align="end"`, so they stay inside the
-  page. With `wrapControls` (Lighting only), below 964 px window width (content under 680 px; a media query, since
-  custom properties cannot be used there) the left group takes the first row on its own and its controls wrap, so
-  at the 860 px minimum (576 px content) nothing runs past the edge.
-- **Variants:** list page (title, optional description, actions), detail page (back link, title, status badge).
-  There is no metadata line under the title; facts such as kind and vendor go into the page's key-value list.
-- **Rules:** at most two actions, secondary style (Rescan, Scan, the compact Show hidden switch). The primary
+  move to a second row. By default the left group is the flexible one (view actions on a second row are then left
+  aligned). The Lighting page (ADR #41, #44) sets `flexActions`: left, the
+  profile dropdown, the takeover button (icon and text: `Power` Take over all, `PowerOff` Release all and
+  Releasing…), then Show hidden and Rescan as icon buttons `--space-1` apart; right, All brightness (a `Sun` icon as
+  the slider's label), the fallback colour button and the help "?" (IconButton in a Tooltip), kept at the right edge,
+  also on a second row of their own. Only the takeover button and the profile name are text. The two groups are told
+  apart by the space between them, with no divider line (it could be left hanging when they wrap). The colour popover
+  and the tooltip open with `align="end"`, so they stay inside the page. With `wrapControls` (Lighting only), below
+  964 px window width (content under 680 px; a media query, since custom properties cannot be used there) the left
+  group takes the first row on its own and its controls wrap, so at the 860 px minimum nothing runs past the edge.
+- **Variants:** list page (title, optional description, actions), detail header (above). There is no metadata line
+  under the title; a device's facts (kind, vendor, id, firmware, LEDs) are behind "Device info".
+- **Rules:** at most two view actions (Scan; on the device view Show hidden and "More actions"). The primary
   action of a page is in its content, not in the header. `--space-10` below. The toolbar's lighting group holds
-  only controls that act at once (BrightnessSlider, compact Switch, a secondary Button). A description is there only
-  when the title alone does not say what the page is for (Conflicts); never one that restates the title or the
+  only controls that act at once (BrightnessSlider, compact Switch, a secondary Button, icon buttons in Tooltips). A description is there only
+  when the title alone does not say what the page is for; never one that restates the title or the
   controls ("Choose a device to set its colours", "Changes are saved right away").
 
-### Card and tile
+### Device item
 
-- **Card** (static container): `--surface`, 1 px `--border`, `--radius-lg`, padding `--space-6`, content gap
-  `--space-4`. Used for the preview stage (padding `--space-10`) and the dialog body. Conflict findings are list
-  rows since ADR #36.
-- **Tile** (a card that is a link): same look, `min-height` 220 px, whole tile is the link target. Head (name
-  `--text-lg` 600, status badge right, optionally one `--text-sm` muted line about what the device shows: the name
-  of its own mode while released, the hardware mode it is driven with), compact preview pinned to the
-  bottom. No kind or vendor line: the name and the preview identify the device.
-- **States:** hover `--surface-raised` + `--border-strong`; focus ring; **hidden** (ADR #27, only when "Show
-  hidden" is on): content at 45 % opacity, a "Hidden" badge, not a link, context menu still works.
-- **Rules:** cards are not nested. Stacked cards are `--space-4` apart, tiles in a grid `--space-6`. Right-click or
-  Shift+F10 on a tile opens its context menu.
+One device on the Lighting overview (`components/DeviceItem.vue`, ADR #44; it replaces the former Tile).
+
+```
+▮▮▮▮▮▮▮▮▮▮▮▮▮▮         ▮▮▮▮▮▮▮▮
+▮▮▮▮▮▮▮▮▮▮▮▮▮▮
+[kbd] Keyboard  (v)    [gpu] Graphics (v)
+Static                 Rainbow
+```
+
+- **Anatomy:** the overview LED preview directly on `--bg`, no border and no resting fill; `--space-4` below it the
+  name block: kind icon (`--text-muted`), name (`--text-md` 600, one line with an ellipsis; the full name stays in the
+  DOM and is the name's native tooltip), status icon; below, one muted `--text-sm` line (`lightingLabel`: its own
+  mode while released, the hardware mode it is driven with). No kind or vendor text. Padding `--space-4`,
+  `--radius-lg`.
+- **Alignment:** the preview area takes the row's height (at least `--device-preview-min-height`, 96 px) and the
+  preview sits at its bottom; the second line keeps its height when empty. So the name blocks of one grid row line up.
+- **Kind icons** (`lib/deviceIcons.ts`, one per `DeviceKind`): `CircuitBoard` Motherboard, `MemoryStick` Dram, `Gpu`
+  Gpu, `Fan` Cooler, `RectangleEllipsis` LedStrip, `Keyboard`, `Mouse`, `RectangleHorizontal` Mousemat, `Headset`,
+  `Headphones` HeadsetStand, `Gamepad2` Gamepad, `Lamp` Light, `Speaker`, `AppWindow` Virtual, `HardDrive` Storage,
+  `PcCase` Case, `Mic` Microphone, `Plug` Accessory, `Grid3x3` Keypad, `Laptop`, `Monitor`, `Box` Unknown.
+- **Status:** the [status icon](#status-icon); its word is part of the item's text.
+- **In code:** the preview comes after the name block in the DOM (shown above it with `order: -1`) and is
+  `aria-hidden`: Chromium stops building a link's name from its content after about a hundred nodes, so LEDs first
+  would leave a keyboard's link without a name. The item reads as name, status, line.
+- **States:** the whole item is the link. Hover tints it `--surface` (nothing else); focus ring; **hidden** (ADR #27,
+  only when "Show hidden" is on): preview, kind icon and name at 45 % opacity, the `EyeOff` status icon, no hover
+  tint, not a link, still focusable, context menu works.
+- **Rules:** right-click or Shift+F10 opens the item's context menu.
+
+### Status icon
+
+- **Anatomy** (`components/StatusIcon.vue`, ADR #44, #45): one icon at `--icon-size`; Active `CircleCheck` (`--text`),
+  Released `CircleDashed` (`--text-muted`), Faulted `TriangleAlert` (`--status-faulted`), Hidden `EyeOff`
+  (`--text-faint`). The word is a Tooltip on the icon and, visually hidden, text next to it for screen readers.
+- **Behaviour:** the tooltip shows on hover only: the anchor is not focusable, since it may sit inside a link.
+- **Use:** device items on Lighting, the device view's header, and "Hidden" at a hidden zone's name on the stage and
+  at its LED count field.
 
 ### Button
 
@@ -240,8 +339,8 @@ unless noted.
 |---|---|---|
 | `secondary` (default) | `--surface-raised`, 1 px `--border`, `--text` | Almost everything |
 | `primary` | `--accent` fill, `--accent-text`; hover `--accent-hover` | The one main action of a view: "Save current as…", the empty-state Rescan |
-| `ghost` | no fill or border, `--text-muted`; hover `--text` | Low-weight actions in rows: All, None, Rename |
-| `danger` | like `secondary` (`--surface-raised`, 1 px `--border`), text in `--danger`; hover border `--danger` | End process, Stop service, Save to device, Delete, and the confirm button of their dialogs |
+| `ghost` | no fill or border, `--text-muted`; hover `--text` | Low-weight actions in rows (Rename), zone names on the stage |
+| `danger` | like `secondary` (`--surface-raised`, 1 px `--border`), text in `--danger`; hover border `--danger` | End process, Stop service, Delete, "Save to device" as the confirm button of its dialog |
 
 - **Sizes:** `md` `--control-height` (36 px), padding 0 `--space-4`; `sm` `--control-height-sm` (28 px), padding
   0 `--space-3`, for list rows and dense control groups.
@@ -254,13 +353,24 @@ unless noted.
 
 ### Icon button
 
-- **Anatomy:** `--icon-button-size` square, `--radius-md`, one `--font-icon` glyph at 12 to 16 px,
-  `--text-muted`.
-- **Props:** `label` is required and becomes `aria-label` and `title` (the native tooltip; no tooltip library).
-  `noTitle` drops the native `title` when a Tooltip wraps the button, so the two do not show at once.
+- **Anatomy:** `--icon-button-size` square, `--radius-md`, one Lucide icon at `--icon-size`, `--text-muted`.
+- **Props:** `icon` (a Lucide component); `label` is required and becomes `aria-label` and `title` (the native
+  tooltip).
+  `noTitle` drops the native `title` when a Tooltip wraps the button, so the two do not show at once. `pressed`
+  (optional) makes it a toggle button: `aria-pressed`, and while pressed `--surface-pressed` with a `--text` icon.
+  A toggle keeps one accessible name in both states; its icon may change.
 - **States:** hover `--surface-hover` + `--text`, pressed, focus ring, disabled.
-- **Rules:** only for actions every Windows user reads from the glyph alone: window buttons, close in a dialog,
-  back, help ("?", glyph `E897`, label "Help", inside a Tooltip). Anything else gets a text button.
+- **Rules:** only for actions every Windows user reads from the icon alone: window buttons, close in a dialog,
+  back, help (`CircleQuestionMark`, label "Help", inside a Tooltip), a row's "More actions" and details chevron.
+  The Lighting toolbar adds Show hidden (a toggle, `Eye` while hidden devices are shown, `EyeOff` while not) and
+  Rescan (`RefreshCw`, named "Scanning…" while it runs), by the owner's choice (ADR #44): each in a Tooltip whose
+  text equals the accessible name, also while disabled; disabled, the icon is `--text-disabled`.
+  The device view adds, in the same pattern and by the owner's choice (ADR #45): Show hidden, "Device info" (a Popover
+  button), "More actions" (a Menu button), Select all (`SquareCheckBig`) and Select none (`SquareDashed`), and help.
+  Its back link looks like an icon button and has the same tooltip.
+  Anything else gets a text button. One exception (ADR #43): a conflict row's End process and Stop service (see
+  [Conflicts list](#conflicts-list)), which are not this primitive but the small `danger` Button, square, with only
+  the icon.
 
 ### Tooltip
 
@@ -268,15 +378,31 @@ unless noted.
   (with `align="end"` right aligned, for a trigger at the right end of a row, so it never runs past the page edge):
   `--text-sm` `--text` on `--surface-raised`, 1 px `--border-strong`, `--radius-md`, `--shadow-overlay`, padding
   `--space-2` `--space-3`, up to `--tooltip-max-width` (280 px), `--z-menu`. Text only.
-- **In code:** prop `text`; the default slot is the trigger and gets `describedBy`, the tooltip's id, for its
-  `aria-describedby`; `align` (`start` default, `end`). The tooltip has `role="tooltip"` and stays in the DOM
-  while hidden (`display: none`, so a hidden tooltip never widens the page or adds a scrollbar), so screen readers
-  read it with the trigger.
+- **In code:** prop `text`; the default slot is the trigger and gets `describedBy`, the id of the tooltip text, for
+  its `aria-describedby`; `align` (`start` default, `end`). A hidden copy of the text with `role="tooltip"` is
+  always in the DOM (`display: none`, so it never widens the page or adds a scrollbar), so screen readers read it
+  with the trigger; the visible box is portalled and only there while open. The trigger sits in a wrapping span, so
+  a disabled button still shows its tooltip on hover.
 - **Behaviour:** shows on hover and on keyboard focus (`:focus-visible`, not after a click), stays while the
-  pointer is on the trigger or the tooltip (the gap belongs to the tooltip), Escape hides it (WCAG 1.4.13). No
-  delay and no animation.
-- **Rules:** for a short explanation that does not fit a label (the Lighting help "?"). Never the only place of
+  pointer is on the trigger or the tooltip (the gap belongs to the tooltip), Escape hides it (WCAG 1.4.13). While
+  the trigger has keyboard focus a passing pointer does not close it. No delay and no animation. At the window edge
+  it flips or shifts to stay visible; scrolling the page closes a hover tooltip. With `suppressed` it stays closed
+  while the trigger's own popover or menu is open.
+- **Rules:** for a short explanation that does not fit a label (the help "?" on Lighting and in the device view's
+  selection row), and for the name behind an icon (Lighting toolbar, status icons, the device view; ADR #44, #45). Never the only place of
   information a control needs to work, never interactive content. An IconButton trigger sets `noTitle`.
+
+### Popover button
+
+- **Anatomy** (`components/ui/PopoverButton.vue`, ADR #45): an Icon button that opens a panel `--space-2` below it,
+  left aligned: `--surface`, 1 px `--border-strong`, `--radius-md`, `--shadow-overlay`, padding `--space-4`, as wide as
+  its content up to `--popover-width`, `--z-menu`, portalled, kept inside the window.
+- **In code:** props `label` (name of button and panel, and the button's Tooltip) and `icon`; the default slot is the
+  content.
+- **Behaviour:** the button toggles it (`aria-haspopup="dialog"`, `aria-expanded`); the Tooltip is suppressed while
+  open. Non-modal: Escape closes it and returns focus to the button; a click outside or moving focus out closes it.
+- **Use:** "Device info" (`Info`) in the device view: a small key-value list (Kind, Vendor, Id, Firmware, LEDs).
+- **Rules:** for facts people may want to copy, which a Tooltip cannot offer.
 
 ### Colour button
 
@@ -290,7 +416,8 @@ unless noted.
   the picker's `update:modelValue` (live while dragging) and `change` (final value of a gesture).
 - **Behaviour:** the circle toggles the popover (`aria-haspopup="dialog"`, `aria-expanded`). On open, focus moves
   to the current swatch (else the first). The popover is non-modal: Escape closes it and returns focus to the
-  circle; a click outside or moving focus out closes it. Disabled: 50 % opacity, the popover closes.
+  circle; a click outside or moving focus out closes it. Disabled: 50 % opacity, the popover closes. It is a Reka
+  Popover, rendered in place (not portalled), so Tab moves on into the page.
 - **Use:** the fallback colour in the Lighting toolbar ("Fallback colour", see Device states).
 
 ### Colour picker
@@ -298,7 +425,7 @@ unless noted.
 - **Anatomy** (`components/ColorPicker.vue`, ADR #20): a row of swatch circles (`--control-height`), then the free
   picker folded out below it: saturation/value area, hue bar, hex field.
 - **Custom toggle** (ADR #37): the last circle of the swatch row, same size and edge, `--surface-raised` with an
-  eyedropper icon (inline SVG, 16 px, `currentColor`, `--text-muted`; hover `--surface-hover` + `--text`).
+  eyedropper icon (Lucide `Pipette`, `--icon-size`, `--text-muted`; hover `--surface-hover` + `--text`).
   Accessible name "Custom colour", `aria-pressed` while the free picker is open; pressed look `--surface-pressed`,
   `--text` icon, `--text-muted` edge. It only folds the free picker out and in; it does not sample the screen.
 
@@ -309,8 +436,9 @@ unless noted.
 - **States:** off: track `--surface-raised`, 1 px `--field-border-hover` (3.41:1, the switch keeps a visible edge),
   thumb `--text-muted`. On: track `--accent`,
   thumb `--accent-text`. Disabled: 50 % opacity on the track only, label `--text-disabled`.
-- **Rules:** for settings that apply at once (all of Settings, "Show hidden"). `role="switch"`,
-  `aria-checked`, Space toggles, the whole row is the click target. A checkbox stays only for "select several items
+- **Rules:** for settings that apply at once (all of Settings). Show hidden is a toggle icon button on Lighting and in
+  the device view (ADR #44, #45), so the `compact` variant is currently unused. `role="switch"`,
+  `aria-checked`, Space toggles, the whole row is the click target (the row is Reka's switch button). A checkbox stays only for "select several items
   in a list" (none yet).
 
 ### Segmented control
@@ -321,14 +449,18 @@ unless noted.
   on the group's selected segment.
 - **Rules:** for 2 to 4 short, mutually exclusive options visible at once: Direction (Left / Right, Up / Down,
   Horizontal / Vertical). Five or more options or long labels use a Select. `role="radiogroup"`, arrow keys move
-  the selection.
+  the selection (Reka RadioGroup: one value is always selected, arrows wrap).
 
 ### Slider
 
-- **Anatomy:** label (Field), native `input type="range"`, value readout at the right in tabular figures.
-- **Look:** native Chromium range with `accent-color: var(--accent)`; width fills the Field's control column
-  (max 320 px).
-- **States:** dragging sends live (ADR #21); disabled greys out via the native control.
+- **Anatomy:** label (Field), Reka Slider, value readout at the right in tabular figures.
+- **Look:** drawn like the native Chromium range it replaced: a `--slider-track-height` track
+  (`--field-border-hover`), filled with `--accent` up to a round `--slider-thumb-size` `--accent` thumb (hover
+  `--accent-hover`); width fills the Field's control column (max 320 px).
+- **States:** dragging sends live (ADR #21); disabled: track `--border-strong`, fill and thumb `--text-disabled`.
+- **In code:** `update:modelValue` while dragging, `change` after the last update when a drag ends (also one that
+  ends where it started) and with every key step. The thumb is the focusable `role="slider"`, so `id` and `aria-*`
+  go to it; a Field label names it through the slot's `labelId`.
 - **Rules:** always show the value. Where an exact number matters (frame rate), pair it with a NumberField that
   edits the same value.
 
@@ -341,6 +473,9 @@ unless noted.
   flight (`latestSender`). When the drag ends it drops the queued live value, waits for the one in flight and sends
   the final value once more with `persist = true`, which is the one that gets saved. Until that send has finished
   it shows its own value, so a device refresh in between cannot pull the thumb back.
+- **Icon label** (ADR #44): with the `icon` prop the visible label is that icon (`--icon-size`) with the label as its
+  Tooltip (`ui/IconLabel.vue`); the label text stays, visually hidden, as the slider's accessible name (Field's
+  `label` slot). Both uses have it (`Sun`): All brightness on Lighting and Brightness in the device view (ADR #45).
 - **Layout:** the inline Field layout (label at its own width, slider `--toolbar-control-width` down to
   `--toolbar-control-min-width`, readout), since it always sits in a page toolbar.
 - **States:** disabled (engine down, device locked, a rescan or Release all running on the Lighting page, a device
@@ -356,14 +491,16 @@ unless noted.
 
 ### Number field
 
-- **Anatomy:** native `input type="number"`, width set in `ch` for the longest value plus 4ch, tabular figures,
-  then the allowed range as a `--text-sm` muted hint ("1 to 60", "0 to 120").
+- **Anatomy:** Reka NumberField with a text input (`role="spinbutton"`, no spin buttons), width set in `ch` for the
+  longest value plus 4ch, tabular figures, then the allowed range as a `--text-sm` muted hint ("1 to 60",
+  "0 to 120").
 - **States:** focus (border `--field-border-focus` plus the focus ring), invalid (border
   `--error`, `aria-invalid`, inline error under the field),
   disabled.
-- **Rules:** commits on change or Enter, not per keystroke. Out-of-range input: clamp to the range on commit and keep the
-  hint visible (decision 12). Input that is not a number (empty field) goes back to the current value. The
-  component renders the range hint itself.
+- **Rules:** commits on blur or Enter, not per keystroke; arrow keys, Page Up / Down, Home / End and the wheel
+  (while focused) step and commit at once. Out-of-range input: clamp to the range on commit and keep the hint
+  visible (decision 12). Characters that cannot be part of a number cannot be typed; an empty field goes back to the
+  current value. The component renders the range hint itself.
 
 ### Text field
 
@@ -378,21 +515,31 @@ unless noted.
 
 ### Field
 
-- **Anatomy:** label (`--text-muted`), control, optional hint and inline error below. Three layouts: stacked
-  (label above), row (label column 120 px, control column up to 320 px, value column 48 px) and inline (label at
+- **Anatomy:** label (`--text-muted`), control, optional hint and inline error below. Four layouts: stacked
+  (label above), row (label column 120 px, control column up to 320 px, value column 48 px; the default), column (for a
+  narrow column such as the device view's settings, ADR #45: label above, control with the readout beside it in 48 px,
+  right aligned; without a readout the control takes the whole width) and inline (label at
   its own width, control `--toolbar-control-width` shrinking to `--toolbar-control-min-width` in a tight toolbar,
   value at its own width; for a page toolbar).
 - **Wiring:** the default slot receives `id` (for the control, so the label's `for` works), `describedBy` (hint and
   error ids) and `invalid`. With `group`, the label names a `role="group"` instead of one control (colour chips,
   segmented control).
+- **Icon label:** `ui/IconLabel.vue` in the `label` slot shows an icon with the label as its Tooltip and keeps the text,
+  visually hidden, as the control's name: the brightness sliders (`Sun`) and the device view's mode menu (`Wand`,
+  "Mode"; inline layout with the select over the rest of the column).
 - **Rules:** wraps every labelled control so labels, hints and errors line up across pages.
 
 ### Select and menu
 
-- **Select:** native `<select>` styled like a text field (same fill, border and focus) (`color-scheme: dark` gives the dark dropdown). Used for
-  the mode menu and other lists of 5+ options. Disabled placeholder options ("Device default") stay as they are.
-- **Rules:** do not build a custom dropdown while the native one does the job. A custom menu, if ever needed,
-  reuses the context menu below.
+- **Select** (`components/ui/Select.vue`, Reka Select, ADR #43): a trigger styled like a text field (same fill,
+  border and focus) with a `ChevronDown` at the right, as wide as its longest option up to `--control-max-width`.
+  The list opens below it, at least as wide as the trigger and `--menu-min-width`, looks like the context menu
+  (items `--control-height-sm`) and marks the chosen option with a check. Options are the `options` prop
+  (`value`, `label`, `disabled`); disabled placeholder options ("Device default", "Off") stay in the list and cannot
+  be chosen. Used for the mode menu and other lists of 5+ options.
+- **Keyboard:** Enter, Space and the arrow keys open the list (they no longer change the value of a closed select);
+  arrows and typing move, Enter chooses, Escape closes and returns focus to the trigger.
+- **Rules:** a menu of actions or the profile list uses the context menu below.
 
 ### Context menu
 
@@ -401,23 +548,30 @@ unless noted.
   separator: 1 px `--border`, `--space-1` margin.
 - **States:** item hover and keyboard focus `--surface-hover`; disabled item `--text-disabled`.
 - **Behaviour:** opens at the pointer, clamped inside the window; also opens with Shift+F10 or the Menu key on a
-  focused tile or zone. Arrow keys move, Enter activates, Esc or a click outside closes and returns focus to the
+  focused device item or zone. Arrow keys move, Enter activates, Esc or a click outside closes and returns focus to the
   element that opened it. One level, no submenus. `role="menu"`, `role="menuitem"`, `--z-menu`. Pages pass
   `menuPoint(event)` as the position: a keyboard-opened menu has no pointer, so it opens at the focused element. A
-  hidden tile is not a link but stays focusable (`tabindex="0"`) so its menu (Unhide) is reachable by keyboard.
+  hidden device item is not a link but stays focusable (`tabindex="0"`) so its menu (Unhide) is reachable by keyboard.
+  Tab, scrolling, resizing and leaving the window close it too.
+- **In code:** `ContextMenu` is a Reka DropdownMenu anchored to a point; `MenuPanel.vue` is the panel it shares with
+  the menu button and the profile dropdown (choices are `menuitemradio`).
 - **Rules:** the browser menu is suppressed app-wide except in text fields. Every action in a context menu is
   also reachable another way or harmless (Hide / Unhide).
 
 ### Menu button
 
-- **Anatomy:** an IconButton with the "More" glyph (`E712`, a horizontal ellipsis) that opens the context menu
+- **Anatomy:** an IconButton with the "More" icon (`Ellipsis`) that opens a menu looking like the context menu
   `--space-1` under itself, right aligned to the button at `--menu-min-width` (a wider menu reaches further right,
   kept inside the window). `components/ui/MenuButton.vue`, props `label`, `items`, `disabled`;
-  `aria-haspopup="menu"` and `aria-expanded` on the button.
+  `aria-haspopup="menu"` and `aria-expanded` on the button. With `tooltip` the name shows in a Tooltip (right aligned)
+  instead of the native one, for a button next to other tooltip icons.
 - **Behaviour:** the context menu's keyboard and close rules; Esc returns focus to the button, a second press on the
   button closes the menu.
-- **Rules:** for the less common actions of one list row, so the row shows one action button. Its items are the
-  same labels the buttons would carry; a danger item still opens its ConfirmDialog. Not shown when a row has no more
+- **Rules:** for the less common actions of one list row, so the row shows one action button, and for the device
+  view's own actions, "More actions" with Release and, if the device can save, Save to device (ADR #45; while the
+  device is locked or busy the entries are disabled and the button stays usable, so a dialog can give focus back to
+  it). Its items are the same labels the buttons would carry; a danger item still opens its ConfirmDialog (the entry
+  itself has no danger colour). Not shown when a row has no more
   actions. Unlike a context menu, its items need not be reachable elsewhere: the button is visible and focusable.
 
 ### Dialog
@@ -426,7 +580,8 @@ unless noted.
   `--surface`, 1 px `--border-strong`, `--radius-lg`, `--shadow-overlay`, padding `--space-6`. Title `--text-lg`;
   body `--text-muted`, paragraphs `--space-3` apart; actions right aligned, `--space-6` above, Cancel first.
 - **Variants:** Dialog is the shell (title, body slot, `actions` slot, `role` `dialog` or `alertdialog`, `busy`).
-  ConfirmDialog sits on top of it (`role="alertdialog"`, `danger` for danger confirms). The element marked
+  ConfirmDialog sits on top of it (`role="alertdialog"`, `danger` for danger confirms). The shell is Reka's Dialog,
+  for `alertdialog` its AlertDialog. The element marked
   `data-autofocus` gets the initial focus.
 - **Behaviour:** focus moves to the safe choice (Cancel) on open; focus is trapped inside; Esc and a backdrop
   click cancel unless busy; focus returns to the opener on close.
@@ -445,13 +600,15 @@ the meaning; colour is reserved for the states that need attention.
 | Hidden | `--text-faint`, dashed border `--border-strong` |
 | Faulted | `--status-faulted` text and border |
 | Running (conflict) | `--warning` text and border |
-| Installed, not running | `--text-muted`, border `--border-strong` |
+| Not running (conflict) | `--text-muted`, border `--border-strong` |
 | Active profile | `--text`, border `--text` |
 
 In code: `<StatusBadge status="…">label</StatusBadge>` with `active`, `released`, `hidden`, `faulted`, `running`,
-`not-running` (covers "Installed, not running" and "Not running") and `current` (active profile).
+`not-running` and `current` (active profile).
 
-A device badge always shows the engine's real status, which it reports with `device-state-changed`; the page never
+Since ADR #45 no page shows a device status as a badge: Lighting and the device view use the
+[status icon](#status-icon) (the four device variants of the badge are unused). The icon always shows the engine's real
+status, which it reports with `device-state-changed`; the page never
 guesses it.
 
 Severity group headings on the Conflicts page stay headings, not badges.
@@ -481,11 +638,12 @@ Severity group headings on the Conflicts page stay headings, not badges.
 
 - **Anatomy:** one line of `--text` on `--surface-raised`, 1 px `--border-strong`, `--radius-md`,
   `--shadow-overlay`, padding `--space-2` (`--space-4` on the left), max width `--dialog-width`, and an IconButton
-  "Dismiss" (glyph `E8BB`, as the window's close button) at the right. Fixed at the bottom right of the window,
+  "Dismiss" (`X`, as the window's close button) at the right. Fixed at the bottom right of the window,
   `--space-6` from both edges, over the content (`--z-menu`; dialogs cover it).
 - **Behaviour:** dismisses itself after 5 s or with its button. One at a time: a new toast replaces the current one
-  and starts the 5 s again. No animation (see Motion). The live region (`role="status"`, `aria-live="polite"`) is
-  always in the DOM, so screen readers announce each toast.
+  and starts the 5 s again. No animation (see Motion). No pause on hover or while the window is in the background,
+  no swipe and no hotkey; while the toast has focus or its button is held down the timer waits. Reka announces each
+  toast politely to screen readers.
 - **In code:** `components/ui/Toast.vue` (props `toast: { id, text } | null`, `duration` = 5000; emits `dismiss`),
   rendered once by the shell; pages call `showToast(text)` from `stores/toast.ts`.
 - **Rules (ADR #36):** only for releases whose result is not visible where the user acted: hiding a driven device
@@ -499,36 +657,48 @@ Severity group headings on the Conflicts page stay headings, not badges.
   rest ghost). Exception: a danger action (Delete) uses the `sm` danger button, not ghost. The first row draws the
   top line, so the list itself needs no border.
 - **States:** default, current (badge "Active"), editing (the row turns into an inline form with the same height),
-  disabled while busy, expanded (slot `details`, below the row inside its divider, `--space-4` above).
-- **Actions:** stay on the right at their width. Opt-in (`stackActions`, used by Conflicts): the row is a size
-  container (`container: list-row / inline-size`); when the row is narrower than 640 px the actions take their own
-  line under the name and the row's text, left aligned, `--space-3` below, and wrap if they still do not fit. A text
-  page is 576 px wide at the 860 px minimum window and 760 px from about 1050 px, so findings stack in narrow
-  windows and keep one line from about 940 px. A page sets it only on rows that have an action besides the chevron.
-- **Expandable row** (Conflicts, ADR #36): the last action is an IconButton chevron (glyph `E70D` down / `E70E` up,
-  label "Show details" / "Hide details", `aria-expanded`, `aria-controls` on the details: the page passes the id
-  as `detailsId`, which ListRow puts on its details wrapper). The page decides what is open; open rows stay open
-  across a rescan.
-- **Rules:** rows are not cards. Used for profiles, for conflict findings (grouped under the severity h2s, see
-  [Conflicts list](#conflicts-list)) and for
-  "Found but not started" on Lighting (no actions).
+  disabled while busy.
+- **Actions:** stay on the right at their width.
+- **Rules:** rows are not cards. Used for profiles and for "Found but not started" on Lighting (no actions). Conflict
+  findings are table rows since ADR #43 (see [Conflicts list](#conflicts-list)).
 
 ### Conflicts list
 
-One `ul` of ListRows per severity group (High, Medium, Low, Info), under the group's h2, groups `--space-10` apart
-(subsections of one list, so closer than page sections). One compact row per finding, with `stackActions`:
+A column list (ADR #43): one semantic `<table>` for all groups, so the columns line up across every row and group, in
+the plain-list look (no header band, cards or zebra; there is no column header row). Each group starts with a heading
+row spanning the table (h2), groups `--space-10` apart. The severity groups (High, Medium, Low, Info) contain only
+running findings. Findings that are not running, whatever their severity, are in one last group "Not running", in
+severity order. Empty groups are hidden.
 
 ```
-SignalRGB  [Running]                         [End process SignalRgb.exe]  [⋯]  [⌄]
-Corsair K70, ASUS mainboard
+High
+────────────────────────────────────────────────────────────────────────────────────────
+[Running]      SignalRGB        Corsair K70, ASUS mainboard           [...]  [v]  [(o)]
+────────────────────────────────────────────────────────────────────────────────────────
+Not running
+────────────────────────────────────────────────────────────────────────────────────────
+[Not running]  OpenRGB          None of your detected devices    [Turn off autostart] [v]
+────────────────────────────────────────────────────────────────────────────────────────
 ```
 
-- **Line 1:** name and status badge (Running / Installed, not running / Not running). **Line 2:** the affected
-  devices in `--text-sm` muted, always on their own line ("None of your detected devices" when none).
-- **Actions:** one `sm` button, the first in this order: End process / Stop service (danger, behind the confirm
-  dialog, one per close target), Turn off autostart (secondary), Re-enable autostart (ghost). The other actions go
-  into a Menu button ("More actions"), shown only when there are any. The chevron is last and keeps the row's right
-  edge, also when the actions stack under the text at narrow widths.
+- **Columns:** (1) status badge ("Running" or "Not running"); (2) name, `--text-lg` 400, the row header
+  (`th scope="row"`); (3) the affected devices, `--text-sm` muted ("None of your detected devices" when none);
+  (4) secondary actions, right aligned: Turn off autostart (secondary) or Re-enable autostart (ghost) as an `sm`
+  button when it is the finding's first action, a Menu button ("More actions") with every other action, shown only
+  when there are any, and the details chevron last; (5) End process / Stop service. Columns 1, 4 and 5 are as wide
+  as their widest content; column 5 keeps its width when empty. Name and devices share the rest and wrap, so nothing
+  scrolls sideways at the 860 px minimum window (they get narrow there).
+- **Rows:** at least 72 px with a 1 px `--border` line above and below, `--space-2` cell padding.
+- **End process and Stop service** are one action to the user and have one icon (ADR #43): `CircleStop` at
+  `--icon-size`, in a square `sm` danger button in column 5, behind the confirm dialog. The accessible name and
+  native tooltip are "End process {name}" / "Stop service {name}"; when several close targets of a row share a name,
+  the process id follows ("End process {name} (process 123)"). A finding's first close target is this button; further
+  ones are in "More actions", where entries are text.
+- **In code:** `components/ui/ExpandableTableRow.vue`, one `<tbody>` per finding (Reka Collapsible rendered as
+  `tbody` with the details as a `tr`): props `columns` and `open`; slots `cells`, `actions`, `end`, `notice`,
+  `details`. The chevron (`ChevronDown` / `ChevronUp`, "Show details" / "Hide details", with `aria-expanded` and
+  `aria-controls`) is part of it. The page owns `open`; open rows stay open across a rescan. The notice and details
+  rows span all columns and never change their widths.
 - **Result:** the outcome Notice of an action ("Done.", "Some steps did not work.", "Some steps are not confirmed
   yet. Scan again in a moment.", with the result lines) shows under the row it was taken on, above its details,
   until the next action; only when that row is gone after the rescan does it show above the list.
@@ -546,33 +716,45 @@ Corsair K70, ASUS mainboard
 
 The preview is the focus of the app (ADR #15), so it gets the most room and the fewest decorations.
 
-- **Stage:** a card with padding `--space-10`, full content width. Background `--surface`.
+- **Stage** (ADR #45): directly on the page background, no card, border or box; the full content width, or all of it
+  left of the settings column. Zones are `--space-6` apart. Every zone is centred: its name
+  (with the Hidden icon) above it, each row of dots (also the last row of a wrapped strip), the key grid and single
+  swatches. Sizes do not change with centring.
 - **LED shapes:** linear zones are round dots, matrix zones are square keys (`--radius-sm`) on the device's grid,
   single zones are a rectangle (`--radius-md`). Sizes scale with the stage width (ADR #28) up to a cap: dot 28 px,
-  key by grid, single 160 x 80 px. Compact preview on tiles: dot 8 px, key gap 2 px, single 32 x 16 px.
+  key by grid, single 160 x 80 px. Overview preview (Lighting): dots 12 to 20 px (long rows wrap), keys up to 28 px
+  with a 2 px gap and 3 px corners, a device that is one single zone `--device-swatch-width` (192 x 96 px), a single
+  zone next to other zones a third of that (64 x 32 px).
 - **Colour:** the fill is exactly what the device shows. `#000000` is drawn as `--led-off`. Every LED has a 1 px
   `--led-border`, so off LEDs stay visible. No transition on the fill (see Motion).
 - **What it shows:** while CaseControl drives the device, its colours; while released, the device's own per-LED colours if its driver can read them, else **unknown**: no fill and a
-  dashed `--led-border`, so the layout shows without made-up colours. Never draw white or black for a colour that
+  dashed `--field-border-hover` (3.61:1; both previews sit on `--bg`), so the layout shows without made-up colours. Never draw white or black for a colour that
   is not known.
 - **Selection:** 2 px outline in `--selection` with 2 px offset. Hover on a selectable LED: border `--text-muted`.
 - **Zone names:** `--text-sm` ghost buttons above each zone; click selects the zone, Ctrl-click adds.
-- **Hidden zones** (Show hidden on): 45 % opacity, "Hidden" badge next to the zone name, not selectable.
-- **Selection controls** (All, None, count) sit above the stage (ADR #28), ghost buttons.
+- **Hidden zones** (Show hidden on): name and LEDs at 45 % opacity, the `EyeOff` status icon ("Hidden", not greyed)
+  next to the zone name, not selectable. The LED count field of a hidden zone is greyed the same way, with the icon.
+- **Selection row** (ADR #28, #45) above the stage, shown while colours can be edited: the selection text (at least 15ch,
+  so the buttons do not move), then icon buttons Select all and Select none, `--space-1` apart, and help "?" whose
+  Tooltip reads "Click an LED, drag across several, Ctrl-click to add. Right-click a zone to hide it."
 - **Rules:** no labels, glows, reflections or device photos in the stage. Swatches and colour chips follow the same
   border and selection rules.
 
 ## Device states
 
-- **Released** (the device shows its own lighting): badge "Released"; the tile line and the device view's mode menu
+- **Released** (the device shows its own lighting): the Released status icon (Lighting and device view);
+  the device item's line and the device view's mode menu
   name its own mode when it can be read ("Own lighting (Rainbow wave)", else "Own lighting"); the preview shows its
   own colours or unknown LEDs. Every control stays usable and takes the device over.
 - **Off** (ADR #35): brightness 0 (a device's Brightness or All brightness) turns lights off;
   the device stays Active.
+- **Release and Save to device** (device view, ADR #45): both are entries of "More actions" in the header. Save to
+  device keeps its ConfirmDialog; closing it returns focus to the More button.
 - **Take over all / Release all** (Lighting toolbar, one secondary button, ADR #41; Take over all was "Connect
   all" before ADR #37): the button reads "Take over all" while a released, visible device can still be taken over,
   otherwise "Release all"; a running action keeps its label until it ends, and the button keeps the width of its
-  longest label (all labels share one grid cell, only the current one is visible). Take over all takes every
+  longest label (all labels share one grid cell, only the current one is visible; each carries its icon, `Power` or
+  `PowerOff`). Take over all takes every
   released, visible, non-faulted device over with the same rules as brightness (ADR #36): last setting, else its own
   mode as read back, else the fallback colour (white unless changed) on every LED, or, without a direct mode, in its
   first mode that takes a colour. Release all hands every device back, is disabled while no device is Active, and
@@ -586,9 +768,9 @@ The preview is the focus of the app (ADR #15), so it gets the most room and the 
   goes live while dragging and is saved once with the final value (ColorPicker's `change` event: end of a drag, a
   click, a key step or a hex entry). Its errors are its own Notice, so a colour change clears only those. Disabled
   while a rescan runs, until the settings are loaded, and for the session when settings cannot be saved.
-- **Rescan busy** (Lighting): while a rescan runs the Rescan button reads "Scanning…" and is disabled, the toolbar
-  controls (the takeover button, Fallback colour, All brightness, Show hidden) are disabled (the help "?"
-  stays usable), and the tile grid is dimmed to
+- **Rescan busy** (Lighting): while a rescan runs the Rescan icon button is named "Scanning…" (also its tooltip) and is
+  disabled, the toolbar controls (profile, takeover button, Show hidden, All brightness, Fallback colour) are disabled
+  (the help "?" stays usable), and the device grid is dimmed to
   50 % opacity (the disabled look of Switch and ColorPicker) and `inert` (no clicks, focus or context menu). The
   page section carries `aria-busy` while it runs.
 
@@ -600,9 +782,9 @@ The preview is the focus of the app (ADR #15), so it gets the most room and the 
   state already says ("Choose a device to set its colours and effects.", "Set how many LEDs are connected to each
   header.", "Open in the tray without showing this window."). Keep a hint only when it adds a fact the control does
   not show (a range, a side effect, a permission prompt, a non-obvious gesture).
-- **No confirmation notices for visible state.** When the result of an action is visible (a badge changes to
-  Released), no notice repeats it. The two release toasts (ADR #36) are the owner's exception: the tile of a hidden
-  device disappears, and Release all changes many badges at once.
+- **No confirmation notices for visible state.** When the result of an action is visible (the status changes to
+  Released), no notice repeats it. The two release toasts (ADR #36) are the owner's exception: a hidden
+  device disappears, and Release all changes many devices at once.
 - **No decorative bits.** No duplicate labels, ornaments or filler lines; controls that belong together sit in one
   row (see the page toolbar), not scattered over several.
 
@@ -644,13 +826,13 @@ fill and fixed height, and focus is made unmistakable (white border plus the 2 p
 `#6c6f77` (3.70 on bg) is replaced by `--grey-9` for content.
 
 - **Focus:** `:focus-visible` gives a 2 px `--focus` outline at 2 px offset on every interactive element, including
-  LED keys and tiles. Never `outline: none` without a replacement.
+  LED keys and device items. Never `outline: none` without a replacement.
 - **Keyboard:** everything works without a mouse. Tab order follows reading order. Context menus open with
   Shift+F10 or the Menu key. Dialogs trap focus and give it back. Zones are selectable by keyboard through the zone
-  name buttons and All / None. Per-LED keyboard selection does not exist yet; if it is added, arrow keys move within
+  name buttons and Select all / Select none. Per-LED keyboard selection does not exist yet; if it is added, arrow keys move within
   a zone and Space toggles.
 - **Targets:** at least 24 x 24 px (WCAG 2.5.8); controls are 28 or 36 px.
-- **Semantics:** native elements first (`button`, `select`, `input`, `dl`), `aria-current` in the nav,
+- **Semantics:** native elements and Reka primitives first (`button`, `input`, `dl`), `aria-current` in the nav,
   `role="switch"` / `radiogroup` / `menu` / `alertdialog` on the custom ones, status text in the DOM, not only in a
   colour or shape.
 - **Motion:** `prefers-reduced-motion` turns transitions off.
@@ -765,10 +947,10 @@ Taken by the owner on 2026-11-16 and recorded as ADR 0001 #30 (amends #23).
 | 8 | Control height | 36 px (`sm` 28 px). |
 | 9 | Spacing names | Index = multiple of 4 px. |
 | 10 | Motion | 120 ms on UI colours, no transition on LEDs. |
-| 11 | Preview stage | `--surface` card. |
+| 11 | Preview stage | `--surface` card. Amended by ADR #45: no card, the preview sits on the page background. |
 | 12 | Number field out of range | Clamp on commit, range hint stays visible. |
 | 13 | Settings controls | Toggle switches, label left, switch right. |
 | 14 | Page widths | Text pages 760 px, device pages fluid to 1440 px. |
 | 15 | Component approach | Native elements styled globally, Vue components where there is structure or state. |
 | 16 | Overlay shadow | One soft shadow for menus and dialogs. |
-| 17 | Title bar | 32 px high, 46 px Segoe Fluent glyph buttons. |
+| 17 | Title bar | 32 px high, 46 px Segoe Fluent glyph buttons. Amended by ADR #43: Lucide icons. |

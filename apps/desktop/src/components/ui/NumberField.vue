@@ -1,8 +1,11 @@
 <script setup lang="ts">
-// Whole-number field with its range shown next to it (docs/design-system.md, "Number field"). Commits on change or
-// Enter, not per keystroke. Out-of-range input is clamped to the range on commit (decision 12); input that is not
-// a number goes back to the current value. Attributes (id, aria-label, aria-describedby) go to the <input>.
-import { computed, ref, useAttrs, useId, watch } from 'vue'
+// Whole-number field with its range shown next to it (docs/design-system.md, "Number field"), built on Reka UI's
+// NumberField. Typed text commits on blur or Enter, not per keystroke; arrow keys, Page Up / Down, Home / End and the
+// mouse wheel (while focused) step and commit at once, as the native number input did. Out-of-range input is clamped
+// to the range on commit (decision 12); input that is not a number goes back to the current value. Attributes (id,
+// aria-label, aria-describedby) go to the <input>. There are no spin buttons.
+import { computed, nextTick, ref, useAttrs, useId, watch } from 'vue'
+import { NumberFieldInput, NumberFieldRoot } from 'reka-ui'
 
 defineOptions({ inheritAttrs: false })
 
@@ -16,52 +19,49 @@ const hintId = `${useId()}-range`
 const describedBy = computed(() => [attrs['aria-describedby'], hintId].filter(Boolean).join(' '))
 const width = computed(() => `${Math.max(String(props.min).length, String(props.max).length) + 4}ch`)
 
-const text = ref(String(props.modelValue))
-let dirty = false
+/** What the field shows; Reka writes the committed, clamped value here. */
+const draft = ref<number | undefined>(props.modelValue)
 watch(
   () => props.modelValue,
-  (v) => {
-    text.value = String(v)
-    dirty = false
-  },
+  (v) => (draft.value = v),
 )
 
-function onInput(e: Event) {
-  text.value = (e.target as HTMLInputElement).value
-  dirty = true
-}
-
-function commit() {
-  if (!dirty) return
-  dirty = false
-  const raw = text.value.trim()
-  const n = Math.round(Number(raw))
-  if (raw === '' || !Number.isFinite(n)) {
-    text.value = String(props.modelValue)
+function onCommit(v: number | undefined) {
+  if (v === undefined || !Number.isFinite(v)) {
+    // Not a number (an empty field): show the current value again. Reka has emptied the field; the value has to
+    // change once for it to write the text back.
+    draft.value = undefined
+    void nextTick(() => (draft.value = props.modelValue))
     return
   }
-  const clamped = Math.min(props.max, Math.max(props.min, n))
-  text.value = String(clamped)
-  if (clamped !== props.modelValue) emit('update:modelValue', clamped)
+  draft.value = v
+  if (v !== props.modelValue) emit('update:modelValue', v)
 }
+
+/** Plain digits, no grouping, whatever the system locale. */
+const FORMAT: Intl.NumberFormatOptions = { useGrouping: false, maximumFractionDigits: 0 }
 </script>
 
 <template>
   <span class="number-field">
-    <input
-      v-bind="attrs"
-      :value="text"
-      type="number"
+    <NumberFieldRoot
+      :model-value="draft"
       :min="min"
       :max="max"
-      step="1"
+      :step="1"
       :disabled="disabled"
-      :aria-describedby="describedBy"
-      :style="{ width }"
-      @input="onInput"
-      @change="commit"
-      @keydown.enter="commit"
-    />
+      :format-options="FORMAT"
+      locale="en-US"
+      @update:model-value="onCommit"
+    >
+      <NumberFieldInput
+        v-bind="attrs"
+        type="text"
+        class="number-input"
+        :aria-describedby="describedBy"
+        :style="{ width }"
+      />
+    </NumberFieldRoot>
     <span :id="hintId" class="range">{{ min }} to {{ max }}</span>
   </span>
 </template>
@@ -71,6 +71,10 @@ function commit() {
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);
+}
+
+.number-input {
+  font-variant-numeric: tabular-nums;
 }
 
 .range {
